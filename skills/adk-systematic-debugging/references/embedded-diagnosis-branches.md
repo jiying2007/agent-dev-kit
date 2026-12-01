@@ -17,6 +17,9 @@ SquashFS 为只读压缩文件系统；只读或 df 100% 本身不足以推断�
 ## BLDC/FOC 低速与回充过流
 冻结电流/速度环、保护阈值由来、采样与PWM时序、堵转/负载/温升、保护码与重复次数。区分真实过流、采样干扰、控制积分、回充机械接触。不能为获得“通过”直接抬高保护阈值；实际运动测试需独立安全工况/停止条件。
 
+## Cortex-M／Android／Linux Kernel 崩溃定位
+按需读取 `platform-symbol-evidence.md`：先核 ELF/MAP、BuildId、ABI、KASLR 和模块 section，再用原生工具读取；不把近邻符号或未知地址空间当根因。
+
 结论记录：symptom、first failure、competing hypotheses、excluded hypotheses、single-variable test、observed、confidence、next safe probe、raw path、required authority。没有现场数据写 needs-runtime-evidence。
 
 参考：https://docs.kernel.org/filesystems/ubifs.html ; https://docs.kernel.org/filesystems/squashfs.html ; https://github.com/buildroot/buildroot/blob/master/package/busybox/udhcpc.script ; https://docs.kernel.org/spi/spidev.html

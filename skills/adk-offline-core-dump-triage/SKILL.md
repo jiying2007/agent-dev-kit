@@ -1,8 +1,8 @@
 ---
 name: adk-offline-core-dump-triage
 description: "用于离线分析嵌入式 Linux core dump，并对 binary、BuildID、符号与 GDB 匹配留证；不用于无符号时编造可信 backtrace 或操作在线设备。"
-version: 1.0.3
-last_updated: 2026-11-20
+version: 1.0.4
+last_updated: 2026-12-01
 triggers:
   - "core dump"
   - "core文件"
@@ -47,11 +47,12 @@ readelf -n "$matched_binary"
 readelf -n "$core_file"
 "$target_gdb" --version
 "$target_gdb" -nx --batch -iex 'set auto-load off' \
+  -iex 'set debuginfod enabled off' \
   -iex "set sysroot $target_rootfs" "$matched_binary" "$core_file" \
   -ex 'info files' -ex 'info sharedlibrary' -ex 'info threads' \
   -ex 'thread apply all bt' -ex 'info registers'
 ```
-`set auto-load off` 也禁用线程辅助库自动加载；若影响解析，记录缺口，仅恢复已核验的匹配库。依据：[batch](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Mode-Options.html)、[auto-loading](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Auto_002dloading.html)。
+若目标 GDB 不支持禁用 debuginfod 的命令，先确认版本和隔离环境中的禁用方式；不得静默开启联网查符号。`set auto-load off` 也禁用线程辅助库自动加载；若影响解析，记录缺口，仅恢复已核验的匹配库。依据：[batch](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Mode-Options.html)、[auto-loading](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Auto_002dloading.html)。
 
 ## Evidence Template
 ```md
