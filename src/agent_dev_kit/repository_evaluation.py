@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Mapping, Sequence, Tuple
 from .model import Manifest, ManifestError, sha256_file
 from .repository_evaluation_contract import (
     CUSTOMIZATION_SURFACES,
+    DIGEST_RE,
     PROCESS_FIELDS,
     USAGE_FIELDS,
     _digest,
@@ -21,6 +22,41 @@ from .repository_evaluation_contract import (
 
 REPORT_SCHEMA = "adk-repository-runtime-eval-report/v1"
 CERTIFICATION_SCHEMA = "adk-repository-runtime-eval-certification/v1"
+CALIBRATION_CONTROLS = {"known-good": "pass", "no-op": "fail", "missing-behavior": "fail"}
+
+
+def _validate_calibrations(value: Any, tasks: Mapping[str, Any]) -> Dict[str, Any]:
+    if not isinstance(value, list) or not value or len(value) > len(tasks):
+        raise ManifestError("repository grader calibrations are missing or invalid")
+    calibrations = {}
+    for item in value:
+        if not isinstance(item, dict) or set(item) != {
+            "task_id", "repository_revision", "container_digest", "grader_digest", "controls"
+        }:
+            raise ManifestError("repository grader calibration fields are invalid")
+        task_id = item["task_id"]
+        if not isinstance(task_id, str) or task_id not in tasks or task_id in calibrations:
+            raise ManifestError("repository grader calibration task is unknown or duplicated")
+        if any(item[key] != tasks[task_id][key] for key in ("repository_revision", "container_digest")):
+            raise ManifestError("repository grader calibration task provenance differs")
+        if DIGEST_RE.fullmatch(str(item["grader_digest"])) is None:
+            raise ManifestError("repository grader calibration requires a grader digest")
+        controls = item["controls"]
+        if not isinstance(controls, dict) or set(controls) != CALIBRATION_CONTROLS.keys():
+            raise ManifestError("repository grader calibration requires all three controls")
+        artifacts = set()
+        for name, expected in CALIBRATION_CONTROLS.items():
+            control = controls[name]
+            if not isinstance(control, dict) or set(control) != {"artifact_digest", "outcome"}:
+                raise ManifestError("repository grader calibration control fields are invalid")
+            digest = control["artifact_digest"]
+            if DIGEST_RE.fullmatch(str(digest)) is None or digest in artifacts:
+                raise ManifestError("repository grader calibration control artifacts must be distinct digests")
+            if control["outcome"] != expected:
+                raise ManifestError("repository grader calibration outcome does not match: {}".format(name))
+            artifacts.add(digest)
+        calibrations[task_id] = item
+    return calibrations
 
 
 def _nearest_rank(values: Sequence[float], percentile: float) -> float:
@@ -193,6 +229,10 @@ def certify_repository_report(manifest: Manifest, contract_path: Path, report_pa
     if not isinstance(results, list):
         raise ManifestError("repository evaluation results are missing")
     tasks_by_id = {str(task["id"]): task for task in tasks}
+    calibrations = (
+        _validate_calibrations(report["grader_calibrations"], tasks_by_id)
+        if "grader_calibrations" in report else {}
+    )
     expected = {
         (task_id, runtime, condition, trial)
         for task_id in tasks_by_id
@@ -218,6 +258,8 @@ def certify_repository_report(manifest: Manifest, contract_path: Path, report_pa
             raise ManifestError("repository evaluation result identity is invalid or duplicated")
         seen.add(identity)
         task_id, runtime, condition, _ = identity
+        if task_id in calibrations and result.get("grader_digest") != calibrations[task_id]["grader_digest"]:
+            raise ManifestError("repository result grader does not match task calibration")
         value = _validate_result(
             result,
             tasks_by_id[str(task_id)],
@@ -295,5 +337,11 @@ def certify_repository_report(manifest: Manifest, contract_path: Path, report_pa
         "external_execution_boundary": "fixture-validation-only" if fixture_only else "report-validation-only",
         "raw_trace_stored": False,
     }
+    if calibrations:
+        certification["grader_calibration"] = {
+            "status": "reported-controls-validated",
+            "task_ids": sorted(calibrations),
+            "calibrations_sha256": _digest(calibrations),
+        }
     certification["certification_sha256"] = _digest(certification)
     return certification

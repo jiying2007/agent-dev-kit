@@ -29,7 +29,7 @@ ADK 不再在 README 中维护“候选 / 已发布 / live”之类可漂移的�
 - **Runtime conformance**：以 target/runtime receipt 与证据级别 `static / smoke / native / certified` 为权威。
 - **Product qualification**：由消费方/产品仓的 qualification 与 field evidence 独立决定，不由 ADK 组件版本继承。
 
-`manifest.json` 当前 source version 为 `13.0.0`。每次合并到受保护 `main` 都须先前移 SemVer。主线 CI 成功后，发布流程按精确提交创建 tag 和 GitHub Release。发布完成后，以 `manifest.json` 中版本对应的不可变 Release 核对 `main` 的提交身份。若该版本为正式版，稳定 `latest` 应指向该 Release。若该版本为候选版，对应 Release 应为 prerelease，稳定 `latest` 应继续指向上一正式版本。
+`manifest.json` 当前 source version 为 `13.1.0`。每次合并到受保护 `main` 都须先前移 SemVer。主线 CI 成功后，发布流程按精确提交创建 tag 和 GitHub Release。发布完成后，以 `manifest.json` 中版本对应的不可变 Release 核对 `main` 的提交身份。若该版本为正式版，稳定 `latest` 应指向该 Release。若该版本为候选版，对应 Release 应为 prerelease，稳定 `latest` 应继续指向上一正式版本。
 
 ADK **源码管理、构建与发布控制面**仅支持 CPython **3.12.x**（`>=3.12,<3.13`），建议使用独立 `.venv` 和固定依赖 `PyYAML==6.0.3`、`jsonschema==4.26.0`；3.11 与未验证的 3.13+ 均不受支持。纯 Skill 消费端不需要 ADK Python。
 

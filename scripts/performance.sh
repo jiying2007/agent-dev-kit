@@ -76,11 +76,22 @@ top_dirs() {
 }
 
 top_files() {
-    find "$ROOT_DIR" -type f -exec du -h {} \; 2>/dev/null | sort -hr | sed -n '1,10p' | awk '{$1=$1; size=$1; sub(/^[^[:space:]]+[[:space:]]+/, "", $0); print size "\t" $0}' || true
+    # Count hard links separately, as when du received one file per process.
+    find "$ROOT_DIR" -type f -exec du -hl -- {} + 2>/dev/null | sort -hr | sed -n '1,10p' | awk '{$1=$1; size=$1; sub(/^[^[:space:]]+[[:space:]]+/, "", $0); print size "\t" $0}' || true
 }
 
 recent_files() {
-    find "$ROOT_DIR" -type f -mtime -1 -exec ls -lh {} \; 2>/dev/null | sed -n '1,10p' || true
+    local file listing line lines=0
+    while IFS= read -r -d '' file; do
+        listing="$(ls -lh -- "$file" 2>/dev/null)" || continue
+        while IFS= read -r line; do
+            printf '%s\n' "$line"
+            lines=$((lines + 1))
+            if [[ "$lines" -eq 10 ]]; then
+                return 0
+            fi
+        done <<< "$listing"
+    done < <(find "$ROOT_DIR" -type f -mtime -1 -print0 2>/dev/null)
 }
 
 file_count() {
