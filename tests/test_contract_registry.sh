@@ -65,16 +65,16 @@ PY
 
 python3 -m unittest tests.test_phase_context tests.test_skill_relationships -v
 
-"$ROOT/scripts/devkit.sh" phase-context --domain general --phase review --summary-json \
+"$ROOT/scripts/devkit.sh" asset phase-context --domain general --phase review --summary-json \
   | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["schema"]=="adk-phase-context-resolution/v2"; rows={x["name"]:x for x in d["skills"]}; assert rows["adk-code-review-loop"]["runtime_role"]=="primary" and "adk-chinese-code-review" not in rows, d'
 
-"$ROOT/scripts/devkit.sh" phase-context --lifecycle --summary-json \
+"$ROOT/scripts/devkit.sh" asset phase-context --lifecycle --summary-json \
   | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["schema"]=="adk-delivery-lifecycle-resolution/v2"; assert [x["stage"] for x in d["steps"]]==["review","completion","commit-pr","closeout"], d'
 
-"$ROOT/scripts/devkit.sh" skill-relationships --summary-json \
+"$ROOT/scripts/devkit.sh" asset skill-relationships --summary-json \
   | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["schema"]=="adk-skill-relationship-resolution/v2"; assert d["relationship_count"]==len(d["typed_relationships"]) and any(x["type"]=="context-prerequisite" for x in d["typed_relationships"]), d'
 
-match_out="$("$ROOT/scripts/devkit.sh" match --text "代码审查")"
+match_out="$("$ROOT/scripts/devkit.sh" asset match --text "代码审查")"
 [[ "$match_out" == *"skill=adk-code-review-loop"* ]]
 [[ "$match_out" == *"selection_group=code-review"* ]]
 [[ "$match_out" == *"runtime_role=primary"* ]]

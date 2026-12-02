@@ -310,17 +310,12 @@
 ### 评审管理命令
 
 ```bash
-# 创建评审
-adk review create --feature user-login --type value
+# 查看评审参数
+bash scripts/devkit.sh change review --help
 
-# 提交评审
-adk review submit --feature user-login --review REVIEW-20260512-001
-
-# 查看评审
-adk review list --feature user-login
-
-# 评审结果
-adk review result --feature user-login --review REVIEW-20260512-001
+# 已完成独立评审后登记结论和证据
+bash scripts/devkit.sh change review --change user-login --result pass \
+  --blockers 0 --majors 0 --minors 0 --review-evidence docs/changes/user-login/review-evidence.json
 ```
 
 ## 评审最佳实践

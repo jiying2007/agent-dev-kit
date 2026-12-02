@@ -1,5 +1,5 @@
 {
-  "version": "12.0.0",
+  "version": "13.0.0",
   "locale": "zh-CN",
   "platforms": [
     "linux-embedded",
@@ -1469,7 +1469,7 @@
         "code-review-governor"
       ],
       "commands": [
-        "rtk bash scripts/devkit.sh catalog build",
+        "rtk bash scripts/devkit.sh asset catalog build",
         "rtk bash scripts/devkit.sh validate --strict"
       ],
       "verification": [
@@ -1691,7 +1691,7 @@
         "code-review-governor"
       ],
       "commands": [
-        "rtk bash scripts/devkit.sh catalog build",
+        "rtk bash scripts/devkit.sh asset catalog build",
         "rtk bash scripts/devkit.sh validate --strict"
       ],
       "verification": [
@@ -1804,7 +1804,7 @@
         "code-review-governor"
       ],
       "commands": [
-        "rtk bash scripts/devkit.sh match --skill adk-runtime-router --text \"技能路由\"",
+        "rtk bash scripts/devkit.sh asset match --skill adk-runtime-router --text \"技能路由\"",
         "rtk bash scripts/check-workflow-closure.sh --profile core"
       ],
       "verification": [
@@ -1821,11 +1821,11 @@
       "root": "docs/changes",
       "archive_root": "docs/changes/archive",
       "commands": [
-        "rtk bash scripts/devkit.sh propose",
-        "rtk bash scripts/devkit.sh apply",
-        "rtk bash scripts/devkit.sh verify",
-        "rtk bash scripts/devkit.sh review",
-        "rtk bash scripts/devkit.sh archive"
+        "rtk bash scripts/devkit.sh change propose",
+        "rtk bash scripts/devkit.sh change apply",
+        "rtk bash scripts/devkit.sh change verify",
+        "rtk bash scripts/devkit.sh change review",
+        "rtk bash scripts/devkit.sh change archive"
       ],
       "required_files": [
         "proposal.md",

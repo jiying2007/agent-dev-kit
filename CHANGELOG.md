@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 13.0.0 — 退役旧 CLI 顶层入口
+
+- 移除 12 个旧 CLI 顶层入口。资产、变更和原生验证分别使用 `asset`、`change`、`target` 分组命令。已有脚本可通过 `migrate plan` 查询历史命令映射。
+
 ### 12.0.0 — 正式发布 Manifest v5 和统一命令入口
 
 - 将 Manifest v5、统一 CLI 登记和 Workflow IR 输入校验纳入稳定版。11.x 消费者可通过 `migrate plan` 检查资产和 Profile 差异。

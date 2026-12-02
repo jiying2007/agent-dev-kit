@@ -102,10 +102,10 @@ bash scripts/devkit.sh harness readiness --root /path/to/repo --gate
 bash scripts/devkit.sh harness readiness --root /path/to/repo --as-of 2026-07-18 --summary-json
 
 # ADK 变更生命周期
-bash scripts/devkit.sh propose --change <id> --title "说明"
-bash scripts/devkit.sh apply --change <id>
-bash scripts/devkit.sh verify --change <id>
-bash scripts/devkit.sh review --change <id> --result pass --blockers 0 --majors 0 --minors 0
+bash scripts/devkit.sh change propose --change <id> --title "说明"
+bash scripts/devkit.sh change apply --change <id>
+bash scripts/devkit.sh change verify --change <id>
+bash scripts/devkit.sh change review --change <id> --result pass --blockers 0 --majors 0 --minors 0
 ```
 
 `docs/changes/` 是唯一 canonical change workspace。已退役的并行 change/quality-gate 包装面不再保留可执行入口，也不定义第二套工件结构。

@@ -3,9 +3,9 @@
 Use the source-layer footprint command before changing profile composition:
 
 ```bash
-adk profile-footprint --profile core --summary-json
-adk profile-footprint --profile core --compare embedded-fullstack --summary-json
-adk profile-footprint --profile core --ratchet --summary-json
+adk asset profile-footprint --profile core --summary-json
+adk asset profile-footprint --profile core --compare embedded-fullstack --summary-json
+adk asset profile-footprint --profile core --ratchet --summary-json
 ```
 
 The command measures exact UTF-8 source bytes for resolved assets and separates three surfaces: frontmatter metadata, the remaining AGENTS/SKILL entry body, and deferred `references/`, `scripts/`, and `assets/`. The byte ledger is deterministic. The reported token estimate is only `ceil(bytes/4)`; it is not a provider tokenizer measurement and must not be used as a billing or context-window fact.
@@ -15,8 +15,8 @@ None of these surfaces is labelled initial context. A native runtime may load on
 For direct targets, use the isolated source-layout probe:
 
 ```bash
-adk target-source-probe --target claude-code --profile core --summary-json
-adk target-source-probe --target opencode --profile embedded-fullstack --summary-json
+adk target source-probe --target claude-code --profile core --summary-json
+adk target source-probe --target opencode --profile embedded-fullstack --summary-json
 ```
 
 This writes a temporary export, re-discovers the exported inventory, verifies every file digest, and loads text entry files as UTF-8. A PASS proves source-layout discovery/load only. It does not launch the native runtime, does not touch a user live directory, and emits `native_runtime_evidence=false`, `certification=not-certified`, and no lifecycle authority.

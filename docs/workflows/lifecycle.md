@@ -224,14 +224,14 @@ Spark → Design → Tasks → Build → Review → Test → Ship → Reflect
 
 ```bash
 # 初始化变更状态
-bash scripts/devkit.sh propose --change login-module --title "登录模块"
+bash scripts/devkit.sh change propose --change login-module --title "登录模块"
 
 # 查询状态
 cat docs/changes/login-module/state.yaml
 
 # 转换阶段
-bash scripts/devkit.sh apply --change login-module
-bash scripts/devkit.sh verify --change login-module
+bash scripts/devkit.sh change apply --change login-module
+bash scripts/devkit.sh change verify --change login-module
 
 # 紧急情况
 # 使用 templates/workflows/emergency-workflow-template.md 记录原因、验证和补审计划。

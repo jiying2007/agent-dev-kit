@@ -63,7 +63,7 @@ failure_handling:
 
 ## Commands
 ```bash
-rtk bash scripts/devkit.sh catalog build
+rtk bash scripts/devkit.sh asset catalog build
 rtk bash scripts/devkit.sh validate --strict
 ```
 

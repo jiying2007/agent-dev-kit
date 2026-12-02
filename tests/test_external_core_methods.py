@@ -79,7 +79,7 @@ class ExternalCoreMethodsTests(unittest.TestCase):
                 with self.subTest(phrase=phrase, negated=negated):
                     prompt = ("不要" if negated else "请规划") + phrase
                     run = subprocess.run(
-                        ["bash", str(ROOT / "scripts/devkit.sh"), "match", "--text", prompt],
+                        ["bash", str(ROOT / "scripts/devkit.sh"), "asset", "match", "--text", prompt],
                         cwd=ROOT, capture_output=True, text=True, timeout=30,
                     )
                     self.assertEqual(run.returncode, 1 if negated else 0, run.stdout + run.stderr)

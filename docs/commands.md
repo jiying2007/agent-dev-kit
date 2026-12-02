@@ -13,7 +13,7 @@ ADK core 只提供平台中立命令。`manifest.json` 是唯一结构化 Manife
 
 ## asset
 
-`adk asset` 集中提供 `catalog`、`match`、`profile-footprint`、`phase-context` 和 `skill-relationships`。各子命令沿用对应既有入口的参数。
+`adk asset` 提供 `catalog`、`match`、`profile-footprint`、`phase-context` 和 `skill-relationships`。原有参数沿用，旧版脚本请加上 `asset` 分组。旧命令的迁移映射由 `adk migrate plan` 输出。
 
 ## change
 
@@ -113,23 +113,23 @@ bash scripts/devkit.sh export --target opencode --profile team-core --with-optio
 
 Codex 当前不是 direct `tool_targets` 成员，因此不是 `export --target` 的合法取值；它由 `external_handoff_targets.codex` 描述为 `~/codex -> ~/.codex` source-to-live 交付链路。
 
-## profile-footprint
+## asset profile-footprint
 
 量化 resolved profile 的上下文表面，分离始终可见的 AGENTS/SKILL 入口与按需 references/scripts/assets。token 字段仅为 bytes/4 估算，不是 provider tokenizer 实测，也不是质量评分。
 
 ```bash
-bash scripts/devkit.sh profile-footprint --profile core --summary-json
-bash scripts/devkit.sh profile-footprint --profile core --compare embedded-fullstack --summary-json
-bash scripts/devkit.sh profile-footprint --profile core --ratchet --summary-json
+bash scripts/devkit.sh asset profile-footprint --profile core --summary-json
+bash scripts/devkit.sh asset profile-footprint --profile core --compare embedded-fullstack --summary-json
+bash scripts/devkit.sh asset profile-footprint --profile core --ratchet --summary-json
 ```
 
-## target-source-probe
+## target source-probe
 
 在隔离临时目录执行 direct target export，再按 export manifest 重新发现、校验 digest 并加载文本入口。该命令只形成 `source-layout` 证据，明确 `native_runtime_evidence=false`，不能替代 `target smoke` 或 native/certified runtime evidence。
 
 ```bash
-bash scripts/devkit.sh target-source-probe --target claude-code --profile core --summary-json
-bash scripts/devkit.sh target-source-probe --target opencode --profile embedded-fullstack --summary-json
+bash scripts/devkit.sh target source-probe --target claude-code --profile core --summary-json
+bash scripts/devkit.sh target source-probe --target opencode --profile embedded-fullstack --summary-json
 ```
 
 ## target
@@ -146,12 +146,12 @@ bash scripts/devkit.sh target smoke --target claude-code --stage discovery --pro
 
 `target smoke` 使用非交互 stdin（DEVNULL），stdout/stderr 合计预算为 1 MiB；超量返回 `runtime_output_budget_exceeded`。总体超时包括直接进程退出及输出管道关闭，失败时终止并回收进程。POSIX 清理创建时隔离的原进程组；主动创建新 session 的后代不在该保证范围。其他平台只保证直接子进程终止。本地 caller-supplied smoke 的资格等级保持不变。
 
-## native-campaign
+## target native-campaign
 
 Prepare, execute, and finalize a version-pinned native discovery/load/trigger campaign without promoting the active target contract.
 
 ```bash
-bash scripts/devkit.sh native-campaign prepare --target claude-code --profile core \
+bash scripts/devkit.sh target native-campaign prepare --target claude-code --profile core \
   --runtime-binary /absolute/path/to/claude --runtime-version <exact-version> \
   --authority-id ci-native-conformance --execution-authority ci-approved \
   --verification-backend ci-provenance-verifier --auth-mode home \
@@ -160,13 +160,13 @@ bash scripts/devkit.sh native-campaign prepare --target claude-code --profile co
   --receipt-path reports/runtime/claude-native.json \
   --plan-out /tmp/native-plan.json --candidate-contract-out /tmp/native-contract.json
 
-bash scripts/devkit.sh native-campaign run --plan /tmp/native-plan.json \
+bash scripts/devkit.sh target native-campaign run --plan /tmp/native-plan.json \
   --candidate-contract /tmp/native-contract.json \
   --commands-json /absolute/private/commands.json \
   --assertions-json /absolute/private/assertions.json \
   --runtime-binary /absolute/path/to/claude --evidence-out /tmp/native-evidence.json
 
-bash scripts/devkit.sh native-campaign finalize --plan /tmp/native-plan.json \
+bash scripts/devkit.sh target native-campaign finalize --plan /tmp/native-plan.json \
   --candidate-contract /tmp/native-contract.json --evidence /tmp/native-evidence.json \
   --receipt-out reports/runtime/claude-native.json \
   --final-contract-out /tmp/native-final-contract.json
@@ -259,19 +259,19 @@ bash scripts/devkit.sh harness readiness --root /path/to/repo --as-of 2026-07-18
 
 维度、扫描预算与脱敏合同见 `manifests/harness_readiness_contracts.json`，吸收决策见 `docs/harness-engineering-analysis.md`。
 
-## catalog
+## asset catalog
 
 生成或检索 Agent/Skill/Workflow/Profile 目录索引。
 生成结果包含 `Agent Contract Matrix`、按 taxonomy 排序的 `Skills`、`Workflows`、`Workflow Matrix` 和 `Skill Routing Matrix` 章节，用于审查 Agent ownership、profile、command risk、primary agent、primary skill、supporting/fallback skills、entry/exit evidence 和 verification 的关系。默认输出到 `docs/agent-skill-catalog.md` 时，会同步生成 `docs/workflow-contract-matrix.md` 和 `docs/reference/skill-routing-matrix.md`。
 
 ```bash
-bash scripts/devkit.sh catalog build
-bash scripts/devkit.sh catalog find --type skill --keyword bring-up
-bash scripts/devkit.sh catalog find --type optional-skill --keyword 事故
-bash scripts/devkit.sh catalog find --type workflow --keyword 完成前验证
+bash scripts/devkit.sh asset catalog build
+bash scripts/devkit.sh asset catalog find --type skill --keyword bring-up
+bash scripts/devkit.sh asset catalog find --type optional-skill --keyword 事故
+bash scripts/devkit.sh asset catalog find --type workflow --keyword 完成前验证
 ```
 
-## match
+## asset match
 
 根据输入文本判断是否命中 skill 触发条件，优先过滤 `non_triggers`。
 
@@ -280,69 +280,69 @@ Skill 源可选的 `implicit_context` 是非空短语列表，沿用 `/` 分隔�
 此扩展只由 ADK canonical matcher 消费；原生导出仍使用宿主既有 frontmatter 字段，由 description / 正文表达适用范围，不宣称宿主执行 `implicit_context`。原生宿主触发效果未实测时保留 `not-measured`。
 
 ```bash
-bash scripts/devkit.sh match --skill adk-requirements-triage --text "收到模糊需求或跨团队需求时"
-bash scripts/devkit.sh match --skill adk-incident-rca-report --scope optional-skill --text "出现线上故障且需要复盘闭环"
+bash scripts/devkit.sh asset match --skill adk-requirements-triage --text "收到模糊需求或跨团队需求时"
+bash scripts/devkit.sh asset match --skill adk-incident-rca-report --scope optional-skill --text "出现线上故障且需要复盘闭环"
 ```
 
-## phase-context
+## asset phase-context
 
 Resolve phase context from semantic selectors in `manifests/phase_context_contract_v2.json`. Phase selection is role-aware and does not read Skill directory paths from `manifest.json`.
 
 ```bash
-bash scripts/devkit.sh phase-context --domain general --phase review --summary-json
-bash scripts/devkit.sh phase-context --domain embedded --phase driver-development --summary-json
-bash scripts/devkit.sh phase-context --lifecycle --summary-json
+bash scripts/devkit.sh asset phase-context --domain general --phase review --summary-json
+bash scripts/devkit.sh asset phase-context --domain embedded --phase driver-development --summary-json
+bash scripts/devkit.sh asset phase-context --lifecycle --summary-json
 ```
 
-## skill-relationships
+## asset skill-relationships
 
 Resolve typed Skill relationships from `manifests/skill_relationship_contracts_v2.json`. Context prerequisites, evidence prerequisites, handoffs, and delivery precedence are explicit typed edges; `manifest.json` carries no parallel `depends_on` graph.
 
 ```bash
-bash scripts/devkit.sh skill-relationships --summary-json
-bash scripts/devkit.sh skill-relationships --lifecycle --summary-json
+bash scripts/devkit.sh asset skill-relationships --summary-json
+bash scripts/devkit.sh asset skill-relationships --lifecycle --summary-json
 ```
 
-## propose
+## change propose
 
 创建变更工件目录与模板：`proposal.md`、`design.md`、`tasks.md`、`checklist.md`、`negative-results.md`。
 
 ```bash
-bash scripts/devkit.sh propose --change my-change --title "说明"
+bash scripts/devkit.sh change propose --change my-change --title "说明"
 ```
 
-## apply
+## change apply
 
 将变更状态更新为 `applied`。
 
 ```bash
-bash scripts/devkit.sh apply --change my-change
+bash scripts/devkit.sh change apply --change my-change
 ```
 
-## verify
+## change verify
 
 执行验证命令并写入 `verify-report.md`，成功后状态变更为 `verified`。
 失败时状态为 `verify-failed`；修复工件后可对同一 change 重试 `verify`，无需篡改
 `state.yaml` 或重建 change。
 
 ```bash
-bash scripts/devkit.sh verify --change my-change
+bash scripts/devkit.sh change verify --change my-change
 ```
 
-## review
+## change review
 
 按 blocker/major/minor 分级评审并写入 `review-report.md`。仅在 `verified` 状态可执行。
 
 ```bash
-bash scripts/devkit.sh review --change my-change --result pass --blockers 0 --majors 0 --minors 2
+bash scripts/devkit.sh change review --change my-change --result pass --blockers 0 --majors 0 --minors 2
 ```
 
-## archive
+## change archive
 
 将已评审通过变更归档到 `docs/changes/archive/<date>-<change-id>`。默认要求状态为 `review-passed`，否则失败。
 
 ```bash
-bash scripts/devkit.sh archive --change my-change
+bash scripts/devkit.sh change archive --change my-change
 ```
 
 ## test

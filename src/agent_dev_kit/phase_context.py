@@ -225,7 +225,7 @@ def resolve_delivery_lifecycle(manifest: Manifest) -> Dict[str, Any]:
     return _resolve_delivery_lifecycle(manifest)
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(prog="phase-context")
+    parser = argparse.ArgumentParser(prog="devkit.sh asset phase-context")
     parser.add_argument("--domain")
     parser.add_argument("--phase")
     parser.add_argument("--lifecycle", action="store_true")

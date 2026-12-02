@@ -28,9 +28,9 @@
 完整清单由 [Manifest 生成的目录](agent-skill-catalog.md) 提供，包含全部 core 和 optional Skills；[路由矩阵](reference/skill-routing-matrix.md) 说明主入口与辅助关系。以下命令用于 ADK 源码工作区内查询，不是用户每次使用 Skill 的前置步骤：
 
 ```bash
-bash scripts/devkit.sh catalog find --type skill --keyword 调试
-bash scripts/devkit.sh catalog find --type optional-skill --keyword "fetch data"
-bash scripts/devkit.sh match --skill adk-planning-execution-loop --text "按现有计划继续执行"
+bash scripts/devkit.sh asset catalog find --type skill --keyword 调试
+bash scripts/devkit.sh asset catalog find --type optional-skill --keyword "fetch data"
+bash scripts/devkit.sh asset match --skill adk-planning-execution-loop --text "按现有计划继续执行"
 ```
 
 ADK 构建与管理环境为 Python 3.12.x，固定依赖为 `PyYAML==6.0.3` 与 `jsonschema==4.26.0`；已导出纯 Skill 资产不依赖 ADK Python。发布前安装 `.[quality]` 并执行 Ruff 与 pip-audit；工具缺失或审计源不可用时不得声称质量门禁通过。
@@ -136,10 +136,10 @@ bash scripts/devkit.sh export --target opencode --profile team-core --with-optio
 ## 4. 目录索引与触发匹配
 
 ```bash
-bash scripts/devkit.sh catalog build
-bash scripts/devkit.sh catalog find --type optional-skill --keyword 事故
-bash scripts/devkit.sh match --skill adk-requirements-triage --text "收到模糊需求或跨团队需求时"
-bash scripts/devkit.sh match --skill adk-planning-execution-loop --text "按现有计划继续执行"
+bash scripts/devkit.sh asset catalog build
+bash scripts/devkit.sh asset catalog find --type optional-skill --keyword 事故
+bash scripts/devkit.sh asset match --skill adk-requirements-triage --text "收到模糊需求或跨团队需求时"
+bash scripts/devkit.sh asset match --skill adk-planning-execution-loop --text "按现有计划继续执行"
 ```
 
 技能组合规则：
@@ -152,11 +152,11 @@ bash scripts/devkit.sh match --skill adk-planning-execution-loop --text "按现�
 ## 5. 工作流命令
 
 ```bash
-bash scripts/devkit.sh propose --change can-fd-bringup --title "新增 CAN-FD bring-up"
-bash scripts/devkit.sh apply --change can-fd-bringup
-bash scripts/devkit.sh verify --change can-fd-bringup
-bash scripts/devkit.sh review --change can-fd-bringup --result pass --blockers 0 --majors 0 --minors 1
-bash scripts/devkit.sh archive --change can-fd-bringup
+bash scripts/devkit.sh change propose --change can-fd-bringup --title "新增 CAN-FD bring-up"
+bash scripts/devkit.sh change apply --change can-fd-bringup
+bash scripts/devkit.sh change verify --change can-fd-bringup
+bash scripts/devkit.sh change review --change can-fd-bringup --result pass --blockers 0 --majors 0 --minors 1
+bash scripts/devkit.sh change archive --change can-fd-bringup
 ```
 
 命令级 Evidence Index：

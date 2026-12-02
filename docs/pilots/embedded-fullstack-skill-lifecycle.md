@@ -30,7 +30,7 @@ status: evidence-ready
 
 | Gate | Decision | Evidence |
 |---|---|---|
-| Duplicate skill checked | pass | `devkit.sh catalog find` 未发现量产/OTA 专属 skill |
+| Duplicate skill checked | pass | `devkit.sh asset catalog find` 未发现量产/OTA 专属 skill |
 | Trigger overlap checked | pass | `tests/test_skill_trigger_matrix.sh` |
 | Profile ownership decided | pass | `manifest.yaml:embedded-fullstack` |
 | Pilot requirement declared | pass | `docs/pilots/embedded-production-field-readiness.md` |
@@ -40,8 +40,8 @@ status: evidence-ready
 
 | Command | Exit Code | Summary | Evidence |
 |---|---:|---|---|
-| `rtk bash scripts/devkit.sh match --text "创建新的 skill 并治理触发冲突"` | 0 | routed to `adk-skill-composition-governance` | command output |
-| `rtk bash scripts/devkit.sh match --text "量产产测烧录诊断 OTA升级 回滚 现场维护"` | 0 | routed to `adk-production-field-readiness` | command output |
+| `rtk bash scripts/devkit.sh asset match --text "创建新的 skill 并治理触发冲突"` | 0 | routed to `adk-skill-composition-governance` | command output |
+| `rtk bash scripts/devkit.sh asset match --text "量产产测烧录诊断 OTA升级 回滚 现场维护"` | 0 | routed to `adk-production-field-readiness` | command output |
 | `rtk bash tests/test_skill_trigger_matrix.sh` | 0 | no skill routing conflicts | command output |
 | `rtk bash scripts/check-profile-coherence.sh` | 0 | profile coherence passed | command output |
 | `rtk bash tests/test_match_effectiveness.sh` | 0 | 23/23 match effectiveness tests passed | command output |

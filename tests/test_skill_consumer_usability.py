@@ -50,7 +50,7 @@ class SkillConsumerUsabilityTests(unittest.TestCase):
     def test_published_catalog_queries_cover_core_and_nested_optional(self) -> None:
         text = (ROOT / "optional-skills" / OPTIONAL[0] / "SKILL.md").read_text()
         commands = [shlex.split(line) for line in text.splitlines()
-                    if line.startswith("bash scripts/devkit.sh catalog find ")]
+                    if line.startswith("bash scripts/devkit.sh asset catalog find ")]
         self.assertTrue(commands)
         observed = {}
         for command in commands:

@@ -7,7 +7,7 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 CATALOG_OUT="$TMP_DIR/catalog.md"
-bash "$ROOT_DIR/scripts/devkit.sh" catalog build --out "$CATALOG_OUT"
+bash "$ROOT_DIR/scripts/devkit.sh" asset catalog build --out "$CATALOG_OUT"
 
 [[ -f "$CATALOG_OUT" ]] || {
   echo "[FAIL] catalog file not generated" >&2
@@ -59,25 +59,25 @@ grep -q '| `feature-delivery` | core, embedded-fullstack | low | `requirements-a
   exit 1
 }
 
-FIND_AGENT_OUTPUT="$(bash "$ROOT_DIR/scripts/devkit.sh" catalog find --type agent --keyword 硬件)"
+FIND_AGENT_OUTPUT="$(bash "$ROOT_DIR/scripts/devkit.sh" asset catalog find --type agent --keyword 硬件)"
 echo "$FIND_AGENT_OUTPUT" | grep -q 'hardware-debugger' || {
   echo "[FAIL] find command missing expected agent" >&2
   exit 1
 }
 
-FIND_OUTPUT="$(bash "$ROOT_DIR/scripts/devkit.sh" catalog find --type skill --keyword bring-up)"
+FIND_OUTPUT="$(bash "$ROOT_DIR/scripts/devkit.sh" asset catalog find --type skill --keyword bring-up)"
 echo "$FIND_OUTPUT" | grep -q 'adk-driver-bringup-checklist' || {
   echo "[FAIL] find command missing expected skill" >&2
   exit 1
 }
 
-FIND_WORKFLOW_OUTPUT="$(bash "$ROOT_DIR/scripts/devkit.sh" catalog find --type workflow --keyword 交付门禁)"
+FIND_WORKFLOW_OUTPUT="$(bash "$ROOT_DIR/scripts/devkit.sh" asset catalog find --type workflow --keyword 交付门禁)"
 echo "$FIND_WORKFLOW_OUTPUT" | grep -q 'adk-delivery-gate' || {
   echo "[FAIL] find command missing expected workflow" >&2
   exit 1
 }
 
-OFF_ROOT_OUTPUT="$(cd "$TMP_DIR" && bash "$ROOT_DIR/scripts/devkit.sh" catalog find --type skill --keyword bring-up)"
+OFF_ROOT_OUTPUT="$(cd "$TMP_DIR" && bash "$ROOT_DIR/scripts/devkit.sh" asset catalog find --type skill --keyword bring-up)"
 echo "$OFF_ROOT_OUTPUT" | grep -q 'adk-driver-bringup-checklist' || {
   echo "[FAIL] canonical catalog CLI lost ADK root outside repository cwd" >&2
   exit 1

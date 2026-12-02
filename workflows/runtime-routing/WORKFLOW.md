@@ -66,7 +66,7 @@ failure_handling:
 
 ## Commands
 ```bash
-rtk bash scripts/devkit.sh match --skill adk-runtime-router --text "技能路由"
+rtk bash scripts/devkit.sh asset match --skill adk-runtime-router --text "技能路由"
 rtk bash scripts/check-workflow-closure.sh --profile core
 ```
 

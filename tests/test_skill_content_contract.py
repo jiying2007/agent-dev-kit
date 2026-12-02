@@ -37,12 +37,45 @@ class SkillContentContractTests(unittest.TestCase):
         top_level = StringIO()
         with redirect_stdout(top_level):
             self.assertEqual(0, main(["--help"]))
-        names = {line.split()[0] for line in top_level.getvalue().splitlines() if line.startswith("  ")}
-        self.assertTrue(set(_COMMANDS) <= names)
+        command_help = top_level.getvalue().split("Commands:\n", 1)[1]
+        names = {line.split()[0] for line in command_help.splitlines() if line.startswith("  ")}
+        self.assertEqual(set(_COMMANDS), names)
         for group, action in (("asset", "profile-footprint"), ("change", "review")):
             with self.subTest(group=group), redirect_stdout(StringIO()) as output:
                 self.assertEqual(0, main([group, "--help"]))
                 self.assertIn(action, output.getvalue())
+        with redirect_stdout(StringIO()) as output, self.assertRaises(SystemExit) as exit_status:
+            main(["target", "--help"])
+        self.assertEqual(0, exit_status.exception.code)
+        self.assertIn("native-campaign", output.getvalue())
+
+    def test_all_retired_top_level_commands_fail_before_dispatch(self) -> None:
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+
+        from agent_dev_kit.cli import main
+
+        names = (
+            "catalog", "match", "profile-footprint", "phase-context", "skill-relationships",
+            "propose", "apply", "verify", "review", "archive", "target-source-probe", "native-campaign",
+        )
+        for name in names:
+            with self.subTest(name=name), redirect_stdout(StringIO()), redirect_stderr(StringIO()) as error:
+                self.assertEqual(2, main([name, "--help"]))
+                self.assertIn(f"unknown command: {name}", error.getvalue())
+
+    def test_change_group_forwards_each_action_to_workflow(self) -> None:
+        from unittest.mock import patch
+
+        from agent_dev_kit.cli import main
+
+        for action in ("propose", "apply", "verify", "review", "archive"):
+            with self.subTest(action=action), patch("agent_dev_kit.cli.subprocess.call", return_value=73) as call:
+                self.assertEqual(73, main(["change", action, "--change", "fixture"]))
+                call.assert_called_once_with(
+                    ["bash", str(ROOT / "scripts/workflow.sh"), action, "--change", "fixture"],
+                    cwd=str(ROOT),
+                )
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -156,7 +189,7 @@ class SkillContentContractTests(unittest.TestCase):
                         block,
                     ):
                         self.assertTrue((ROOT / script).is_file(), (item["name"], script))
-                self.assertNotRegex(text, r"devkit\.sh\s+verify\s+--analysis")
+                self.assertNotRegex(text, r"devkit\.sh\s+change\s+verify\s+--analysis")
 
     def test_exported_review_commands_run_without_optional_wrapper(self) -> None:
         """Exercise shipped instructions in a target repo without ADK or rtk."""

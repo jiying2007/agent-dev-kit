@@ -7,7 +7,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-match_cli() { bash "$ROOT_DIR/scripts/devkit.sh" match "$@"; }
+match_cli() { bash "$ROOT_DIR/scripts/devkit.sh" asset match "$@"; }
 
 # 颜色定义
 RED='\033[0;31m'

@@ -40,14 +40,14 @@ status: evidence-ready
 |---|---|---|
 | AC1 | 范围定义不再局限于软件层枚举 | `docs/reference/embedded-fullstack-scope.md` |
 | AC2 | Discovery 模板覆盖板级、启动链、量产和现场约束 | `templates/discovery/embedded-discovery-brief.md` |
-| AC3 | 自然语言任务路由到 adk 原生需求澄清 skill | `devkit.sh match --text` |
+| AC3 | 自然语言任务路由到 adk 原生需求澄清 skill | `devkit.sh asset match --text` |
 | AC4 | 更新后通过结构、路由和全量回归验证 | `validate --strict`、`tests/run_all.sh` |
 
 ### 命令证据
 
 | Command | Exit Code | Summary | Evidence |
 |---|---:|---|---|
-| `rtk bash scripts/devkit.sh match --text "嵌入式全栈 boot 到量产现场维护需求目标边界和验收标准不清楚"` | 0 | routed to `adk-requirements-triage` | command output |
+| `rtk bash scripts/devkit.sh asset match --text "嵌入式全栈 boot 到量产现场维护需求目标边界和验收标准不清楚"` | 0 | routed to `adk-requirements-triage` | command output |
 | `rtk bash scripts/devkit.sh validate --strict` | 0 | strict validation passed | command output |
 | `rtk bash tests/test_match_effectiveness.sh` | 0 | 23/23 match effectiveness tests passed | command output |
 | `rtk bash tests/run_all.sh` | 0 | full regression passed | command output |

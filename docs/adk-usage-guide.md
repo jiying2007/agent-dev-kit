@@ -108,10 +108,10 @@ bash scripts/check-workflow-closure.sh --profile core
 生成与检索当前资产视图：
 
 ```bash
-bash scripts/devkit.sh catalog build
-bash scripts/devkit.sh catalog find --type agent --keyword review
-bash scripts/devkit.sh catalog find --type skill --keyword 需求
-bash scripts/devkit.sh catalog find --type workflow --keyword 发布
+bash scripts/devkit.sh asset catalog build
+bash scripts/devkit.sh asset catalog find --type agent --keyword review
+bash scripts/devkit.sh asset catalog find --type skill --keyword 需求
+bash scripts/devkit.sh asset catalog find --type workflow --keyword 发布
 ```
 
 ## 6. Routing 使用
@@ -139,11 +139,11 @@ docs/changes/<change-id>/
 至少记录：requirements/proposal、design、tasks、验证证据、review 结论与 negative results。仓库兼容的 lifecycle 命令仍通过统一入口执行：
 
 ```bash
-bash scripts/devkit.sh propose --change my-change --title "说明"
-bash scripts/devkit.sh apply --change my-change
-bash scripts/devkit.sh verify --change my-change
-bash scripts/devkit.sh review --change my-change --result pass --blockers 0 --majors 0 --minors 0
-bash scripts/devkit.sh archive --change my-change
+bash scripts/devkit.sh change propose --change my-change --title "说明"
+bash scripts/devkit.sh change apply --change my-change
+bash scripts/devkit.sh change verify --change my-change
+bash scripts/devkit.sh change review --change my-change --result pass --blockers 0 --majors 0 --minors 0
+bash scripts/devkit.sh change archive --change my-change
 ```
 
 未验证的探索结论不能升级为放行证据；失败路径应留下可复核 negative result，避免后续重复试错。

@@ -19,10 +19,10 @@
 ## 命令模板
 
 ```bash
-bash scripts/devkit.sh catalog build
-bash scripts/devkit.sh match --skill adk-requirements-triage --text "<候选技能描述>"
+bash scripts/devkit.sh asset catalog build
+bash scripts/devkit.sh asset match --skill adk-requirements-triage --text "<候选技能描述>"
 bash scripts/devkit.sh validate --strict
-bash scripts/devkit.sh review --change <change-id> --result pass --blockers 0 --majors 0 --minors 0
+bash scripts/devkit.sh change review --change <change-id> --result pass --blockers 0 --majors 0 --minors 0
 ```
 
 ## 执行纪律
