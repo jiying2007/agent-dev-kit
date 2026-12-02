@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 12.0.0 — 正式发布 Manifest v5 和统一命令入口
+
+- 将 Manifest v5、统一 CLI 登记和 Workflow IR 输入校验纳入稳定版。11.x 消费者可通过 `migrate plan` 检查资产和 Profile 差异。
+- GitHub 稳定 `latest` 由精确主线提交的发布流程更新。真实运行、效果和产品资格继续使用各自的验收证据。
+
 ### 12.0.0-rc.1 — 统一命令入口并启用 Manifest v5
 
 - CLI 帮助和调度由单一登记表生成。提供资产、变更和原生验证分组入口，以及只读的 11.x 迁移报告。

@@ -9,7 +9,7 @@
     "source_sha": "7aed1d2545babce16c41dc021ead01c8c324ce07"
   },
   "candidate": {
-    "planned_release": "v12.0.0-rc.1",
+    "planned_release": "v12.0.0",
     "source_sha": null
   },
   "case_groups": {
@@ -67,6 +67,18 @@
   },
   "holdout_qualification": "development-fixture-only-after-author-exposure",
   "unexecuted_candidate_history": [
+    {
+      "planned_release": "v12.0.0-rc.1",
+      "merged_main_sha": "48fcfef60cb4c09a86b44bcd067c7296ca3751bc",
+      "model_runs": 0,
+      "reason": "The 12.0.0 release candidate merged with this preregistered campaign still unexecuted. Preserve the exact source identity before advancing the planned candidate to the stable release."
+    },
+    {
+      "planned_release": "v11.4.19",
+      "merged_main_sha": "c6731eb456710a9de34eb7cc95db0926b1eb0c1b",
+      "model_runs": 0,
+      "reason": "11.4.19 remained unexecuted in this preregistration. Preserve the exact source identity and unmeasured result."
+    },
     {
       "planned_release": "v11.4.18",
       "merged_main_sha": "c030a8e147441799b458f5310107124e2ce8816f",
