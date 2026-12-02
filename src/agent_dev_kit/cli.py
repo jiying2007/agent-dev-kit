@@ -261,7 +261,9 @@ def _module_command(module: str, argv: Sequence[str], *, with_root: bool = False
 
 
 def _delivery(command: str, argv: Sequence[str]) -> int:
-    return _module_command(".delivery_cli", [command, *argv])
+    from .delivery_cli import main as delivery_main
+
+    return delivery_main([command, *argv])
 
 
 def _eval(argv: Sequence[str]) -> int:
