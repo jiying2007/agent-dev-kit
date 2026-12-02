@@ -75,6 +75,10 @@ elif args[0] == "api":
     query = args[args.index("--jq") + 1]
     if query == ".immutable":
         print("true")
+    elif query == ".prerelease":
+        tag = endpoint.rsplit("/", 1)[1]
+        create_args = next(row for row in state["creates"] if row[2] == tag)
+        print("true" if "--prerelease" in create_args else "false")
     elif query == ".assets[].name":
         print("\n".join(assets))
     else:
@@ -217,6 +221,18 @@ class ReleaseCiAuthorityTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(state["latest"], "v11.4.4")
             self.assertEqual(len(state["creates"]), 1)
+
+    def test_prerelease_on_current_main_preserves_latest_stable(self) -> None:
+        outputs = dict(line.split("=", 1) for line in self.run_case(dict(RUN)).splitlines())
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            stable, _ = self.publish_case(root, "v11.4.19", outputs)
+            self.assertEqual(stable.returncode, 0, stable.stdout + stable.stderr)
+            result, state = self.publish_case(root, "v12.0.0-rc.1", outputs)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(state["latest"], "v11.4.19")
+            self.assertIn("--prerelease", state["creates"][-1])
+            self.assertIn("--latest=false", state["creates"][-1])
 
     def test_publication_rejects_missing_or_invalid_latest_output(self) -> None:
         for outputs in ({}, {"verified_main_ci_reuse": ""},

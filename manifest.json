@@ -1,5 +1,5 @@
 {
-  "version": "11.4.19",
+  "version": "12.0.0-rc.1",
   "locale": "zh-CN",
   "platforms": [
     "linux-embedded",
@@ -2892,7 +2892,7 @@
       "rg"
     ]
   },
-  "schema_version": "4.0.0",
+  "schema_version": "5.0.0",
   "product": {
     "kind": "agent-asset-platform",
     "runtime_boundary": "no-llm-runner",

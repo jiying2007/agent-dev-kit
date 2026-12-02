@@ -279,6 +279,12 @@ jobs:
             true|false) ;;
             *) echo "::error::verified latest selection must be true or false" >&2; exit 1 ;;
           esac
+          release_flags=(--latest="$RELEASE_IS_LATEST")
+          expected_prerelease=false
+          if [[ "${RELEASE_TAG%%+*}" == *-* ]]; then
+            release_flags=(--prerelease --latest=false)
+            expected_prerelease=true
+          fi
           shopt -s nullglob
           archives=(dist/*.tar.gz)
           checksums=(dist/*.tar.gz.sha256)
@@ -308,12 +314,16 @@ jobs:
           else
             gh release create "$RELEASE_TAG" "$archive" "$checksum" "$contract" \
               --verify-tag \
-              --latest="$RELEASE_IS_LATEST" \
+              "${release_flags[@]}" \
               --title "$RELEASE_TAG" \
               --generate-notes
           fi
 
           release_endpoint="repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG"
+          if [[ "$(gh api -H 'X-GitHub-Api-Version: 2026-03-10' "$release_endpoint" --jq '.prerelease')" != "$expected_prerelease" ]]; then
+            echo "::error::published GitHub Release classification does not match its SemVer"
+            exit 1
+          fi
           if [[ "$(gh api -H 'X-GitHub-Api-Version: 2026-03-10' "$release_endpoint" --jq '.immutable')" != "true" ]]; then
             echo "::error::published GitHub Release is not immutable"
             exit 1

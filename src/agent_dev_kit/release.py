@@ -395,6 +395,8 @@ def publish_release(
         raise ManifestError("GitHub CLI is required for the github release backend")
     command = [gh, "release", "create", "v{}".format(version), str(artifact), str(checksum),
                str(contract_path), "--verify-tag"]
+    if "-" in version.partition("+")[0]:
+        command.extend(["--prerelease", "--latest=false"])
     if repository:
         command.extend(["--repo", repository])
     if dry_run:

@@ -7,17 +7,21 @@ import json
 import subprocess
 import sys
 from datetime import date
+from functools import partial
+from importlib import import_module
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import TYPE_CHECKING, Callable, Optional, Sequence, cast
 
 from .cli_runtime import (
     ROOT,
-    _help,
     _json,
     _manifest,
     _write_json,
     _write_text,
 )
+
+if TYPE_CHECKING:
+    from .model import Manifest
 
 
 def _cmd_manifest(argv: Sequence[str]) -> int:
@@ -250,81 +254,185 @@ def _cmd_task_cost(argv: Sequence[str]) -> int:
     return 0 if receipt["skill_usage"]["status"] == "pass" else 2
 
 
+def _module_command(module: str, argv: Sequence[str], *, with_root: bool = False) -> int:
+    entrypoint = import_module(module, __package__).main
+    arguments = ["--root", str(ROOT), *argv] if with_root and "--root" not in argv else list(argv)
+    return cast(int, entrypoint(arguments))
+
+
+def _delivery(command: str, argv: Sequence[str]) -> int:
+    from .delivery_cli import main as delivery_main
+
+    return delivery_main([command, *argv])
+
+
+def _eval(argv: Sequence[str]) -> int:
+    from .evaluation_cli import main as evaluation_main
+
+    return evaluation_main(argv)
+
+
+def _group(actions: dict[str, str], argv: Sequence[str]) -> int:
+    if not argv or argv[0] in ("help", "-h", "--help"):
+        print("Available actions:")
+        for action, command in actions.items():
+            print(f"  {action:24s} {_COMMANDS[command][0]}")
+        return 0
+    action, *arguments = argv
+    command = actions.get(action)
+    if command is None:
+        print(f"[FAIL] unknown action: {action}", file=sys.stderr)
+        return 2
+    return _COMMANDS[command][1](arguments)
+
+
+_ASSET_ACTIONS = {
+    "catalog": "catalog", "match": "match", "profile-footprint": "profile-footprint",
+    "phase-context": "phase-context", "skill-relationships": "skill-relationships",
+}
+_CHANGE_ACTIONS = {action: action for action in ("propose", "apply", "verify", "review", "archive")}
+_TARGET_ACTIONS = {"source-probe": "target-source-probe", "native-campaign": "native-campaign"}
+
+
+def _target(argv: Sequence[str]) -> int:
+    if argv and argv[0] in _TARGET_ACTIONS:
+        return _group(_TARGET_ACTIONS, argv)
+    if not argv or argv[0] in ("help", "-h", "--help"):
+        print("Additional actions: " + ", ".join(_TARGET_ACTIONS))
+    return _delivery("target", argv)
+
+
+def _migration_profile_assets(manifest: Manifest, name: str) -> tuple[str, ...] | None:
+    if name not in manifest.data["profiles"]:
+        return None
+    resolved = manifest.resolve_profiles([name])
+    return tuple(f"{asset.kind}:{asset.name}" for asset in (*resolved.agents, *resolved.skills))
+
+
+def _cmd_migrate(argv: Sequence[str]) -> int:
+    from .model import Manifest
+
+    parser = argparse.ArgumentParser(prog="adk migrate")
+    actions = parser.add_subparsers(dest="action", required=True)
+    plan = actions.add_parser("plan")
+    plan.add_argument("--previous-source", type=Path, required=True)
+    plan.add_argument("--candidate-source", type=Path, required=True)
+    plan.add_argument("--summary-json", action="store_true")
+    args = parser.parse_args(argv)
+    previous = Manifest.load(args.previous_source)
+    candidate = Manifest.load(args.candidate_source)
+    assets = [
+        {f"{asset.kind}:{asset.name}" for kind in ("agent", "skill") for asset in manifest.all_assets(kind)}
+        for manifest in (previous, candidate)
+    ]
+    profile_changes = {}
+    for name in sorted(set(previous.data["profiles"]) | set(candidate.data["profiles"])):
+        before = _migration_profile_assets(previous, name)
+        after = _migration_profile_assets(candidate, name)
+        if before != after:
+            previous_assets, candidate_assets = set(before or ()), set(after or ())
+            profile_changes[name] = {
+                "added": sorted(candidate_assets - previous_assets),
+                "removed": sorted(previous_assets - candidate_assets),
+                "previous_order": before,
+                "candidate_order": after,
+            }
+    result = {
+        "schema": "adk-cli-result/v2",
+        "operation": "migrate.plan",
+        "status": "planned",
+        "reason_codes": [],
+        "source_fingerprint": candidate.digest,
+        "data": {
+            "previous": {"version": previous.version, "manifest_sha256": previous.digest},
+            "candidate": {"version": candidate.version, "manifest_sha256": candidate.digest},
+            "commands": {
+                legacy: f"adk {group} {action}"
+                for group, commands in (("asset", _ASSET_ACTIONS), ("change", _CHANGE_ACTIONS), ("target", _TARGET_ACTIONS))
+                for action, legacy in commands.items()
+            },
+            "assets": {
+                "retained": sorted(assets[0] & assets[1]),
+                "removed": sorted(assets[0] - assets[1]),
+                "added": sorted(assets[1] - assets[0]),
+            },
+            "profile_changes": profile_changes,
+            "default_profile": {"previous": previous.default_profile, "candidate": candidate.default_profile},
+            "consumer_scope": ["llm_agent", "codex", "direct-targets"],
+            "rollback": "verify the previous release and use its exact source with the existing install receipt",
+            "signatures_verified": False,
+            "writes": False,
+        },
+    }
+    if args.summary_json:
+        _json(result)
+    else:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _script(path: str, argv: Sequence[str], *, action: str | None = None) -> int:
+    arguments = [action, *argv] if action is not None else list(argv)
+    return subprocess.call(["bash", str(ROOT / path), *arguments], cwd=str(ROOT))
+
+
+_COMMANDS: dict[str, tuple[str, Callable[[Sequence[str]], int]]] = {
+    "asset": ("目录、匹配、Profile、上下文与关系查询", partial(_group, _ASSET_ACTIONS)),
+    "change": ("变更提案与交付流程", partial(_group, _CHANGE_ACTIONS)),
+    "validate": ("校验 canonical manifest 与资产结构", _cmd_validate),
+    "manifest": ("检查 canonical manifest composition", _cmd_manifest),
+    "migrate": ("只读比较旧版与候选资产和命令", _cmd_migrate),
+    "doctor": ("检查运行环境与 M5-ready 前置条件", _cmd_doctor),
+    "catalog": ("生成或检索 Agent/Skill 目录", _cmd_catalog),
+    "match": ("按 Skill Content v2 匹配 Skill 路由", _cmd_match),
+    "phase-context": ("解析阶段上下文", partial(_module_command, ".phase_context", with_root=True)),
+    "profile-footprint": ("测量 Profile 资产体积", partial(_module_command, ".profile_context_footprint", with_root=True)),
+    "skill-relationships": ("查询 Skill 关系", partial(_module_command, ".skill_relationships", with_root=True)),
+    "platform": ("检查平台契约、证据与目标", partial(_module_command, ".agent_platform_cli")),
+    "export": ("确定性导出目标资产", partial(_delivery, "export")),
+    "target": ("验证目标、探测布局或运行原生验证", _target),
+    "target-source-probe": ("探测目标源码布局", partial(_module_command, ".target_source_probe", with_root=True)),
+    "native-campaign": ("准备、运行和收口原生运行时验证", partial(_module_command, ".native_campaign", with_root=True)),
+    "install": ("规划、应用或回滚安装", partial(_delivery, "install")),
+    "lock": ("核验或显式清理目标写锁", partial(_delivery, "lock")),
+    "benchmark": ("运行或展示资产平台性能基准", _cmd_benchmark),
+    "security": ("检查资产与发布安全", _cmd_security),
+    "eval": ("运行确定性或真实运行时评测", _eval),
+    "release": ("检查、构建或发布制品", partial(_delivery, "release")),
+    "test": ("运行完整回归测试", partial(_script, "tests/run_all.sh")),
+    "goal": ("检查 ADK 目标契约", _cmd_goal),
+    "capability": ("检查 ADK 能力健康", _cmd_capability),
+    "harness": ("检查目标仓 Harness readiness", _cmd_harness),
+    "task-cost": ("生成任务成本与执行预算回执", _cmd_task_cost),
+    "propose": ("创建或推进变更提案", partial(_script, "scripts/workflow.sh", action="propose")),
+    "apply": ("应用已批准变更", partial(_script, "scripts/workflow.sh", action="apply")),
+    "verify": ("验证变更与证据", partial(_script, "scripts/workflow.sh", action="verify")),
+    "review": ("执行变更审查", partial(_script, "scripts/workflow.sh", action="review")),
+    "archive": ("归档已闭环变更", partial(_script, "scripts/workflow.sh", action="archive")),
+}
+
+
+def _help() -> None:
+    print("Usage:\n  ./scripts/devkit.sh <command> [options]\n\nCommands:")
+    for name, (description, _) in _COMMANDS.items():
+        print(f"  {name:24s} {description}")
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("help", "-h", "--help"):
         _help()
         return 0
     command, rest = argv[0], argv[1:]
-    try:
-        if command == "manifest":
-            return _cmd_manifest(rest)
-        if command == "validate":
-            return _cmd_validate(rest)
-        if command == "doctor":
-            return _cmd_doctor(rest)
-        if command == "catalog":
-            return _cmd_catalog(rest)
-        if command == "match":
-            return _cmd_match(rest)
-        if command == "phase-context":
-            from .phase_context import main as phase_context_main
-
-            phase_args = rest if "--root" in rest else ["--root", str(ROOT), *rest]
-            return phase_context_main(phase_args)
-        if command == "profile-footprint":
-            from .profile_context_footprint import main as profile_context_footprint_main
-
-            footprint_args = rest if "--root" in rest else ["--root", str(ROOT), *rest]
-            return profile_context_footprint_main(footprint_args)
-        if command == "target-source-probe":
-            from .target_source_probe import main as target_source_probe_main
-
-            probe_args = rest if "--root" in rest else ["--root", str(ROOT), *rest]
-            return target_source_probe_main(probe_args)
-        if command == "native-campaign":
-            from .native_campaign import main as native_campaign_main
-
-            campaign_args = rest if "--root" in rest else ["--root", str(ROOT), *rest]
-            return native_campaign_main(campaign_args)
-        if command == "skill-relationships":
-            from .skill_relationships import main as skill_relationships_main
-
-            relationship_args = rest if "--root" in rest else ["--root", str(ROOT), *rest]
-            return skill_relationships_main(relationship_args)
-        if command == "platform":
-            from .agent_platform_cli import main as platform_main
-
-            return platform_main(rest)
-        if command in ("export", "target", "install", "lock", "release"):
-            from .delivery_cli import main as delivery_main
-
-            return delivery_main([command, *rest])
-        if command == "benchmark":
-            return _cmd_benchmark(rest)
-        if command == "security":
-            return _cmd_security(rest)
-        if command == "eval":
-            from .evaluation_cli import main as evaluation_main
-
-            return evaluation_main(rest)
-        if command == "goal":
-            return _cmd_goal(rest)
-        if command == "capability":
-            return _cmd_capability(rest)
-        if command == "harness":
-            return _cmd_harness(rest)
-        if command == "task-cost":
-            return _cmd_task_cost(rest)
-        if command == "test":
-            return subprocess.call(["bash", str(ROOT / "tests" / "run_all.sh")] + rest, cwd=str(ROOT))
-        if command in ("propose", "apply", "verify", "review", "archive"):
-            return subprocess.call(["bash", str(ROOT / "scripts" / "workflow.sh"), command] + rest, cwd=str(ROOT))
-        print("[FAIL] unknown command: {}".format(command), file=sys.stderr)
+    registered = _COMMANDS.get(command)
+    if registered is None:
+        print(f"[FAIL] unknown command: {command}", file=sys.stderr)
         _help()
         return 2
+    try:
+        return registered[1](rest)
     except (OSError, ValueError) as exc:
-        print("[FAIL] {}".format(exc), file=sys.stderr)
+        print(f"[FAIL] {exc}", file=sys.stderr)
         return 1
 
 

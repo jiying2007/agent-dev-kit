@@ -9,6 +9,41 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class SkillContentContractTests(unittest.TestCase):
+    def test_migration_plan_keeps_existing_asset_ids(self) -> None:
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from agent_dev_kit.cli import main
+
+        output = StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(0, main([
+                "migrate", "plan", "--previous-source", str(ROOT),
+                "--candidate-source", str(ROOT), "--summary-json",
+            ]))
+        report = json.loads(output.getvalue())
+        self.assertEqual("adk-cli-result/v2", report["schema"])
+        self.assertEqual("adk asset match", report["data"]["commands"]["match"])
+        self.assertEqual([], report["data"]["assets"]["removed"])
+        self.assertEqual({}, report["data"]["profile_changes"])
+        self.assertFalse(report["data"]["writes"])
+
+    def test_cli_help_and_group_dispatch_share_commands(self) -> None:
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from agent_dev_kit.cli import _COMMANDS, main
+
+        top_level = StringIO()
+        with redirect_stdout(top_level):
+            self.assertEqual(0, main(["--help"]))
+        names = {line.split()[0] for line in top_level.getvalue().splitlines() if line.startswith("  ")}
+        self.assertTrue(set(_COMMANDS) <= names)
+        for group, action in (("asset", "profile-footprint"), ("change", "review")):
+            with self.subTest(group=group), redirect_stdout(StringIO()) as output:
+                self.assertEqual(0, main([group, "--help"]))
+                self.assertIn(action, output.getvalue())
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
@@ -105,9 +140,9 @@ class SkillContentContractTests(unittest.TestCase):
 
     def test_all_skill_shell_references_use_declared_adk_commands(self) -> None:
         import re
-        from agent_dev_kit.cli_runtime import PUBLIC_COMMANDS
+        from agent_dev_kit.cli import _COMMANDS
 
-        allowed = {command for command, _ in PUBLIC_COMMANDS}
+        allowed = set(_COMMANDS)
         items = [*self.manifest["skills"], *self.manifest["optional_skills"]]
         for item in items:
             text = (ROOT / item["path"]).read_text(encoding="utf-8")

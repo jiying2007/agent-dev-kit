@@ -9,7 +9,15 @@
 - 本机无 Python 3.12 时交由受保护 GitHub Actions，或在 Docker 中使用 `scripts/run-local-ci-parity.sh --python 3.12 --mode full`；旧解释器不得运行 ADK CLI。
 - **已发布的纯 Skill 运行时包不要求 ADK Python，也不能因为构建环境换版本就自动授予 runtime/field 资格。**
 
-ADK core 只提供平台中立命令。`manifest.json` 是唯一结构化 Manifest SSOT，并由 4.0 Draft 2020-12 JSON Schema 与语义规则共同校验；direct export 适配必须通过 `tool_targets` 和 versioned target contract 显式声明。需要外部声明式链路承接的运行体系进入 `external_handoff_targets`，不能把平台专属 handoff 或用户目录写入作为默认路径。
+ADK core 只提供平台中立命令。`manifest.json` 是唯一结构化 Manifest SSOT，并由 5.0 Draft 2020-12 JSON Schema 与语义规则共同校验；direct export 适配必须通过 `tool_targets` 和 versioned target contract 显式声明。需要外部声明式链路承接的运行体系进入 `external_handoff_targets`，不能把平台专属 handoff 或用户目录写入作为默认路径。
+
+## asset
+
+`adk asset` 集中提供 `catalog`、`match`、`profile-footprint`、`phase-context` 和 `skill-relationships`。各子命令沿用对应既有入口的参数。
+
+## change
+
+`adk change` 提供 `propose`、`apply`、`verify`、`review` 和 `archive`，沿用现有变更工件与门禁。
 
 ## install
 
@@ -60,6 +68,10 @@ bash scripts/devkit.sh validate --strict --summary-json
 ```
 
 当前 active surface 只接受 canonical `manifest.json`。历史 Manifest 镜像与一次性迁移工具已退出当前维护入口；历史迁移事实仅保留在版本化 change/archive 证据中。
+
+## migrate
+
+`adk migrate plan --previous-source /reviewed/adk-11 --candidate-source /reviewed/adk-candidate --summary-json` 只读比较两个资产源，输出命令映射、保留和新增／退出资产、Profile 差异及回退提示。报告绑定两份 Manifest 的摘要。发布签名和实际消费者兼容性由各自的验收入口验证。
 
 ## manifest
 
@@ -411,6 +423,8 @@ bash scripts/devkit.sh security check --summary-json
 ## release
 
 执行发布检查、可复现制品构建、本地升级/回滚演练和显式 backend 发布。`publish` 不配置 backend、制品或 checksum 时必须失败；发布前通过 canonical artifact verifier 核对版本、完整 source 清单、摘要和 source manifest，当前只支持 GitHub CLI backend。公开 publish 与正式 workflow 使用同一组三资产：tarball、sha256 和 release-contract JSON；实际上传使用已经验证的同一份捕获字节，dry-run 只返回计划。
+
+带预发布后缀的 SemVer 通过 `--prerelease --latest=false` 发布，保留 GitHub 的稳定版 `latest`。
 
 ```bash
 VERSION="$(bash scripts/version-manager.sh current | tail -n1)"
