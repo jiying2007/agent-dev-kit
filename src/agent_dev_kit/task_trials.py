@@ -36,9 +36,12 @@ def _ref(value: Any) -> str:
 
 def task_trial_controls_ref(document: dict[str, Any]) -> str:
     """Bind the predeclared task population and assignment into dataset_ref."""
-    return _ref({"schema_version": "adk-task-trial-controls/v1", **{key: document[key] for key in (
+    value = {"schema_version": "adk-task-trial-controls/v1", **{key: document[key] for key in (
         "task_bindings", "conditions", "grader_id", "provenance",
-    )}})
+    )}}
+    if "failure_replay" in document:
+        value["failure_replay"] = document["failure_replay"]
+    return _ref(value)
 
 
 def _task_bindings(value: Any) -> dict[str, dict[str, Any]]:
@@ -75,12 +78,22 @@ def _conditions(value: Any, tasks: dict[str, dict[str, Any]]) -> dict[str, Any]:
 
 def _compare(package: _Package, manifest: Manifest) -> tuple[dict[str, Any], tuple[Path, ...]]:
     raw = package.read(package.name)
-    data = _object(loads(raw), {"schema_version", "provenance", "plan", "task_bindings", "conditions",
-                               "grader_id", "trials"}, "task trial input")
+    decoded = loads(raw)
+    fields = {"schema_version", "provenance", "plan", "task_bindings", "conditions", "grader_id", "trials"}
+    if isinstance(decoded, dict) and "failure_replay" in decoded:
+        fields.add("failure_replay")
+    data = _object(decoded, fields, "task trial input")
     if data["schema_version"] != "adk-task-trials/v1":
         raise ManifestError("task trials: unsupported schema")
     provenance = _choice(data["provenance"], {"recorded-task", "synthetic-fixture"}, "campaign provenance")
     tasks = _task_bindings(data["task_bindings"])
+    replay = None
+    if "failure_replay" in data:
+        replay = _object(data["failure_replay"], {"task_id", "check"}, "failure replay")
+        task = validate_identifier(replay["task_id"], "replay task")
+        check = validate_identifier(replay["check"], "replay acceptance check")
+        if task not in tasks or not check.startswith("acceptance/"):
+            raise ManifestError("task trials: replay must reference a planned acceptance check")
     conditions = _conditions(data["conditions"], tasks)
     grader = validate_identifier(data["grader_id"], "planned grader")
     plan = data["plan"]
@@ -102,8 +115,11 @@ def _compare(package: _Package, manifest: Manifest) -> tuple[dict[str, Any], tup
     observation_refs: list[str] = []
     bytes_read = 0
     acceptance_compositions: dict[str, str] = {}
+    replay_counts = {"baseline": 0, "candidate": 0}
     for raw_trial in _list(data["trials"], 64, "task trials"):
         trial = _object(raw_trial, {"trial_id", "infrastructure_status", "baseline", "candidate"}, "task trial")
+        if replay is not None and trial["infrastructure_status"] == "failed":
+            raise ManifestError("task trials: infrastructure failure invalidates registered replay")
         composed: dict[str, Any] = {"trial_id": trial["trial_id"], "infrastructure_status": trial["infrastructure_status"]}
         for side in ("baseline", "candidate"):
             runs = []
@@ -141,6 +157,13 @@ def _compare(package: _Package, manifest: Manifest) -> tuple[dict[str, Any], tup
                 if not registered <= start <= started <= finished <= through:
                     raise ManifestError(f"task trials: {task_id} run falls outside the registered observation window")
                 summary = run["trace_summary"]
+                if replay is not None and replay["task_id"] == task_id:
+                    observed = [item["status"] for item in summary["verification"]
+                                if item["name"] == replay["check"] and item["evidence_ref"]]
+                    expected_status = "failed" if side == "baseline" else "passed"
+                    if observed != [expected_status]:
+                        raise ManifestError(f"task trials: registered failure replay differs on {side}")
+                    replay_counts[side] += 1
                 # Names bind composition only. Status and evidence differ by run;
                 # identical names do not attest to identical grader semantics.
                 composition = _ref({
@@ -160,6 +183,8 @@ def _compare(package: _Package, manifest: Manifest) -> tuple[dict[str, Any], tup
         trials.append(composed)
     comparison = _compare_effect_trials({"schema_version": "adk-effect-trials/v1", "plan": plan, "trials": trials},
                                         manifest, contract)
+    if replay is not None and not all(replay_counts.values()):
+        raise ManifestError("task trials: replay observations are incomplete")
     result = {
         "schema_version": "adk-task-trial-comparison/v1", "status": "compared", "verdict": comparison["verdict"],
         "provenance": provenance, "trust": "caller-observed", "evidence_scope": "test-only",
@@ -170,6 +195,9 @@ def _compare(package: _Package, manifest: Manifest) -> tuple[dict[str, Any], tup
         )}), "input_ref": "ref:" + sha256_bytes(raw), "observation_refs": observation_refs,
         "comparison": comparison,
     }
+    if replay is not None:
+        result["failure_replay"] = {**replay, "matched_observations": replay_counts,
+                                    "status": "observed-check-reproduced-and-passed"}
     inputs.extend(package.directory / name for name in package.cache)
     return result, tuple(inputs)
 

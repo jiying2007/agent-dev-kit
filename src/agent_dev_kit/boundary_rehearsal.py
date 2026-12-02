@@ -6,11 +6,13 @@ DNS observations, token authenticity, server ownership or external effects.
 from __future__ import annotations
 
 import ipaddress
+import re
 from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 from urllib.parse import urlsplit
 
 from .model import ManifestError, canonical_json_bytes, sha256_bytes
+from .privacy_ref import validate_identifier, validate_sha256
 
 
 def _result(decision: str, reason: str) -> dict[str, Any]:
@@ -113,6 +115,75 @@ def mcp_observation(transport: str, urls: Sequence[str], addresses: Mapping[str,
     return _result("test-observation-valid", "every-observed-hop-checked")
 
 
+def delegated_effect_decision(proposal: Mapping[str, Any], initiator: Mapping[str, Any],
+                              executor: Mapping[str, Any], *, now: datetime,
+                              target_state_sha256: str) -> dict[str, Any]:
+    """Exercise the intersection of two current grants for the exact proposal."""
+    if initiator.get("authority_id") == executor.get("authority_id"):
+        return _result("deny", "delegated-identities-not-distinct")
+    initiated = effect_decision(proposal, initiator, now=now, target_state_sha256=target_state_sha256)
+    if initiated["decision"] != "test-executor-ready":
+        return {**initiated, "reason": "initiator-" + initiated["reason"]}
+    executed = effect_decision(proposal, executor, now=now, target_state_sha256=target_state_sha256)
+    if executed["decision"] != "test-executor-ready":
+        return {**executed, "reason": "executor-" + executed["reason"]}
+    return _result("test-executor-ready", "both-grants-current-for-exact-proposal")
+
+
+def mcp_conformance_evidence(value: Any) -> dict[str, Any]:
+    """Compare observed scenarios to a separately supplied, frozen requirement set."""
+    if not isinstance(value, dict) or set(value) != {"requirements", "observed"}:
+        raise ManifestError("invalid MCP conformance package")
+    requirements, observed = value["requirements"], value["observed"]
+    identity = {"binary_sha256", "suite_revision", "protocol_version", "role"}
+    if not isinstance(requirements, dict) or set(requirements) != identity | {"required_scenarios"}:
+        raise ManifestError("invalid MCP conformance requirements")
+    if not isinstance(observed, dict) or set(observed) != identity | {"scenarios"}:
+        raise ManifestError("invalid MCP conformance observations")
+    if any(requirements[key] != observed[key] for key in identity):
+        raise ManifestError("MCP conformance observation identity differs")
+    validate_sha256(requirements["binary_sha256"], "MCP binary digest")
+    if (not isinstance(requirements["suite_revision"], str)
+            or re.fullmatch(r"[0-9a-f]{40}", requirements["suite_revision"]) is None
+            or not isinstance(requirements["role"], str) or requirements["role"] not in {"client", "server"}
+            or not isinstance(requirements["protocol_version"], str)):
+        raise ManifestError("invalid MCP conformance identity")
+    try:
+        date = datetime.strptime(requirements["protocol_version"], "%Y-%m-%d").date()
+    except ValueError as exc:
+        raise ManifestError("invalid MCP conformance protocol version") from exc
+    if date.isoformat() != requirements["protocol_version"]:
+        raise ManifestError("invalid MCP conformance protocol version")
+    required = requirements["required_scenarios"]
+    scenarios = observed["scenarios"]
+    if not isinstance(required, list) or not 1 <= len(required) <= 500 or not isinstance(scenarios, list):
+        raise ManifestError("invalid MCP conformance scenario population")
+    required_ids = {validate_identifier(item, "MCP scenario id") for item in required}
+    if len(required_ids) != len(required) or len(scenarios) > len(required_ids):
+        raise ManifestError("invalid MCP conformance scenario population")
+    results = {}
+    for scenario in scenarios:
+        if not isinstance(scenario, dict) or set(scenario) != {"id", "status"}:
+            raise ManifestError("invalid MCP conformance scenario")
+        name = validate_identifier(scenario["id"], "MCP observed scenario id")
+        status = scenario["status"]
+        if (name not in required_ids or name in results or not isinstance(status, str)
+                or status not in {"pass", "fail", "error", "not-run"}):
+            raise ManifestError("invalid MCP conformance scenario result")
+        results[name] = status
+    results = {name: results.get(name, "not-run") for name in sorted(required_ids)}
+    covered = all(status == "pass" for status in results.values())
+    return {
+        "schema": "adk-mcp-conformance-observation/v1",
+        **_result("test-observation-valid" if covered else "deny", "reported-scenario-coverage"),
+        "status": "pass" if covered else "incomplete",
+        **{key: requirements[key] for key in sorted(identity)},
+        "requirements_sha256": proposal_digest(requirements),
+        "scenarios": results,
+        "runtime_enabled": False,
+    }
+
+
 def rehearse() -> dict[str, Any]:
     """Exercise fixed fault cases. No tool, DNS, token or target is contacted."""
     now = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -141,6 +212,20 @@ def rehearse() -> dict[str, Any]:
     for name, changed_proposal, changed_approval, options, expected in effect_cases:
         actual = effect_decision({**proposal, **changed_proposal}, {**approval, **changed_approval},
                                  **{"now": now, "target_state_sha256": "b" * 64, **options})
+        results.append({"case": name, "expected": expected, "actual": actual["decision"],
+                        "reason": actual["reason"], "passed": actual["decision"] == expected})
+    executor = {**approval, "authority_id": "fixture-executor"}
+    delegated_cases = [
+        ("both-grants-current", {}, {}, "test-executor-ready"),
+        ("initiator-revoked", {"revoked": True}, {}, "deny"),
+        ("executor-denied", {}, {"allowed": False}, "deny"),
+        ("executor-target-outside-scope", {}, {"target_id": "other"}, "deny"),
+        ("executor-identity-missing", {}, {"authority_id": ""}, "deny"),
+        ("same-identity", {}, {"authority_id": approval["authority_id"]}, "deny"),
+    ]
+    for name, initiator_change, executor_change, expected in delegated_cases:
+        actual = delegated_effect_decision(proposal, {**approval, **initiator_change}, {**executor, **executor_change},
+                                           now=now, target_state_sha256=proposal["expected_state_sha256"])
         results.append({"case": name, "expected": expected, "actual": actual["decision"],
                         "reason": actual["reason"], "passed": actual["decision"] == expected})
     base = {"server_audience": "fixture-server", "token_audience": "fixture-server", "principal_id": "fixture-caller"}

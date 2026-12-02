@@ -394,13 +394,15 @@ run_test() {
   fi
 }
 
-# These suites use private fixture directories and do not consume suite results.
+# These suites use private fixture directories or exercise read-only matching.
+# They do not consume suite results.
 # Keep the other tests ordered, including those that reuse validation output.
 if [[ "$QUICK" -eq 0 && "$VERBOSE" -eq 0 && "$FAIL_FAST" -eq 0 ]]; then
   trap 'exit 130' INT
   trap 'exit 143' TERM
   set -m
-  for test_script in test_release_manifest_contract.sh test_run_evidence.sh; do
+  for test_script in test_release_manifest_contract.sh test_run_evidence.sh \
+      test_boundary_conditions_match.sh test_match_effectiveness.sh; do
     execute_test "$test_script" &
     TEST_PIDS[$test_script]=$!
   done

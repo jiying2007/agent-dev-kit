@@ -21,6 +21,14 @@
 
 ## 如何运行离线基线
 
+仓库评测可在现有 `eval repository certify` 报告中附加 `grader_calibrations`。
+每个条目包含 `task_id`、`repository_revision`、`container_digest`、`grader_digest` 和 `controls`。
+`controls` 固定为 `known-good`、`no-op`、`missing-behavior`，各自包含不同的
+`artifact_digest` 和实测 `outcome`，依次预期 `pass`、`fail`、`fail`。
+校准任务的全部结果须声明匹配的 `grader_digest`。超时、评分错误或对照不符均无法通过校验。
+收据中的 `reported-controls-validated` 仅表示所提供的校准报告结构和绑定有效。
+既有无校准字段的报告继续使用原路径和证据层级。
+
 ```bash
 PYTHONPATH=src python3 -m unittest tests.test_skill_trigger_matrix tests.test_skill_content_contract
 ```

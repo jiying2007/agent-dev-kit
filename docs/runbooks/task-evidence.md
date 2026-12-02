@@ -170,11 +170,16 @@ bash scripts/devkit.sh eval import-task \
 - `conditions.baseline[task_id]` 与 `conditions.candidate[task_id]`：该任务的 target_skill、expected 和 content_sha256；不同任务可对应不同 Skill。
 - `grader_id` 和 `provenance`：固定验收者和记录类别。
 - `trials`：trial_id、infrastructure_status，以及 baseline/candidate 的 observation 路径与摘要列表。
+- `failure_replay`（可选）：已计划的 `task_id` 和 `acceptance/<check-name>`。
 
 构造计划时用 `agent_dev_kit.task_trials.task_trial_controls_ref(document)` 写入
 `plan.controls.dataset_ref`。它同时绑定任务快照、分组条件、grader 和 provenance；
 其余模型、工具、采样、上下文、预算、缓存、样本与统计规则继续使用原 plan 协议。
 注册时间和真实性仍须原始外部记录支撑，重新计算摘要不能把事后计划变成预注册。
+
+选择失败回放时，计划摘要也绑定该验收项。该任务的每次 baseline 观测都须在该项上失败，
+每次 candidate 观测都须在同一项上通过。缺失、未执行、相反的结果或试验基础设施失败均拒绝本次回放声明。
+比较仍保留其他任务的完整样本和原统计判定。单项回放成功仅描述该次登记检查的观测结果。
 
 ```bash
 bash scripts/devkit.sh eval compare-task-trials \

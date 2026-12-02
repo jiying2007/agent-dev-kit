@@ -2,6 +2,17 @@
 
 工具副作用与 MCP 的确定性演练入口为 `scripts/devkit.sh eval boundaries --summary-json`。覆盖 proposal/approval 绑定、撤权、过期、stale target、重复 operation、未知结果对账和非独占恢复，以及 transport、audience、redirect/private destination 和 caller/handle 绑定。只生成 test-only 结果，不执行工具、DNS、网络或外部写入；不替代真实授权与集成证据。副作用契约见 `skills/adk-interface-contract-design/references/tool-effect-contract.md`。
 
+委托写入演练使用相同提案、目标状态和执行时间核对发起人与执行器的两份授权。
+两份授权都须仍有效，并分别绑定同一提案摘要和目标。拒绝原因标明是哪一方未通过校验。
+
+`scripts/devkit.sh eval boundaries --mcp-evidence <package.json>` 检查调用方提供的本地场景证据。
+顶层输入为 `requirements` 和 `observed`，两侧包含相同的 `binary_sha256`、`suite_revision`、
+`protocol_version` 和 `role`。前者另含预先冻结的 `required_scenarios` ID 数组，
+后者另含 `scenarios` 数组，元素含 `id` 与 `status`（`pass`、`fail`、`error` 或 `not-run`）。
+缺测显式输出为 `not-run`。完整通过返回 0，覆盖不完整或场景未通过返回 1，输入无效返回 2。
+收据包含冻结需求摘要，调用方应将其与独立保存的需求快照复核。入口只验证提供的观测，
+不会执行协议套件、联网或授予运行资格。
+
 ```bash
 adk eval compare-trials --input campaign.json --output comparison.json --summary-json
 ```

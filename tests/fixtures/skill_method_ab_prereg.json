@@ -9,7 +9,7 @@
     "source_sha": "7aed1d2545babce16c41dc021ead01c8c324ce07"
   },
   "candidate": {
-    "planned_release": "v13.0.0",
+    "planned_release": "v13.1.0",
     "source_sha": null
   },
   "case_groups": {
@@ -67,6 +67,12 @@
   },
   "holdout_qualification": "development-fixture-only-after-author-exposure",
   "unexecuted_candidate_history": [
+    {
+      "planned_release": "v13.0.0",
+      "merged_main_sha": "2950da2bbd0178e8a6b176483eace3d513705d6e",
+      "model_runs": 0,
+      "reason": "The 13.0.0 main source carried this development fixture with no recorded model runs. Preserve its source identity and unmeasured result."
+    },
     {
       "planned_release": "v12.0.0",
       "merged_main_sha": "2ff72c7b6b0f86a17f39bee3aa0077a64ca34819",

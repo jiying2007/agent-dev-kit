@@ -19,7 +19,7 @@ from .evaluation_runtime import compare_runtime_reports, load_tasks, run_determi
 from .repository_evaluation import certify_repository_report
 from .repository_evaluation_contract import repository_plan
 from .strict_json import read as read_json
-from .boundary_rehearsal import rehearse
+from .boundary_rehearsal import mcp_conformance_evidence, rehearse
 from .task_evidence import import_task_evidence
 from .task_trials import compare_task_trials
 
@@ -30,6 +30,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="devkit.sh eval")
     sub = parser.add_subparsers(dest="action", required=True)
     boundaries = sub.add_parser("boundaries", help="Run deterministic, non-executing tool/MCP fault rehearsals")
+    boundaries.add_argument("--mcp-evidence", type=Path, help="Check a local MCP requirements and observation package")
     boundaries.add_argument("--summary-json", action="store_true")
     run = sub.add_parser("run")
     run.add_argument("--suite", choices=("deterministic", "runtime"), default="deterministic")
@@ -174,7 +175,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             return {"improved": 0, "non-inferior": 0, "regressed": 1}.get(value["verdict"], 2)
         return 0 if value["status"] in {"imported", "passed"} else 2 if value["status"] == "invalid" else 1
     if args.action == "boundaries":
-        value = rehearse()
+        if args.mcp_evidence is None:
+            value = rehearse()
+        else:
+            try:
+                value = mcp_conformance_evidence(read_json(args.mcp_evidence, regular_only=True))
+            except (ManifestError, OSError, ValueError):
+                _json({"status": "invalid", "reason": "invalid-mcp-conformance-evidence",
+                       "network_called": False, "runtime_enabled": False, "release_authorized": False})
+                return 2
         _json(value)
         return 0 if value["status"] == "pass" else 1
     if args.action == "compare-trials":

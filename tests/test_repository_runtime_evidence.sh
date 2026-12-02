@@ -176,6 +176,41 @@ def security_failure(value):
 
 
 write("security-failure", security_failure)
+
+
+def calibrate(value):
+    row = value["results"][0]
+    binding = {key: row[key] for key in ("task_id", "repository_revision", "container_digest")}
+    grader = "sha256:" + "a" * 64
+    controls = {
+        name: {"artifact_digest": "sha256:" + digit * 64, "outcome": outcome}
+        for name, digit, outcome in (
+            ("known-good", "1", "pass"), ("no-op", "2", "fail"), ("missing-behavior", "3", "fail")
+        )
+    }
+    value["grader_calibrations"] = [{**binding, "grader_digest": grader, "controls": controls}]
+    for result in value["results"]:
+        if result["task_id"] == binding["task_id"]:
+            result["grader_digest"] = grader
+    return controls
+
+
+write("calibrated", calibrate)
+calibrated = (out / "calibrated.json").read_text(encoding="utf-8")
+(out / "calibration-duplicate-key.json").write_text(
+    calibrated.replace('"outcome": "fail"', '"outcome": "error", "outcome": "fail"', 1), encoding="utf-8"
+)
+write("calibration-false-pass", lambda value: calibrate(value)["no-op"].update(outcome="pass"))
+write("calibration-error", lambda value: calibrate(value)["missing-behavior"].update(outcome="error"))
+write("calibration-missing", lambda value: calibrate(value).pop("no-op"))
+
+
+def mismatched_grader(value):
+    calibrate(value)
+    value["results"][0].pop("grader_digest")
+
+
+write("calibration-grader-mismatch", mismatched_grader)
 PY
 
 expect_failure missing-isolation "customization isolation is not verified"
@@ -185,5 +220,22 @@ expect_failure digest-drift "repository revision does not match"
 expect_failure matrix-incomplete "result matrix is incomplete"
 expect_failure boolean-trial "result trial must be an integer"
 expect_failure security-failure "candidate success rate is below threshold"
+expect_failure calibration-false-pass "calibration outcome does not match"
+expect_failure calibration-error "calibration outcome does not match"
+expect_failure calibration-missing "calibration requires all three controls"
+expect_failure calibration-grader-mismatch "grader does not match task calibration"
+expect_failure calibration-duplicate-key "invalid repository evaluation report JSON"
+
+"$ROOT_DIR/scripts/devkit.sh" eval repository certify \
+  --contract "$CONTRACT" --report "$TMP_DIR/calibrated.json" --summary-json >"$TMP_DIR/calibrated-result.json"
+python3 - "$TMP_DIR/calibrated-result.json" <<'PY'
+import json
+import sys
+
+value = json.load(open(sys.argv[1], encoding="utf-8"))
+assert value["status"] == "fixture-pass", value
+assert value["grader_calibration"]["status"] == "reported-controls-validated", value
+assert len(value["grader_calibration"]["task_ids"]) == 1, value
+PY
 
 echo "[PASS] repository runtime evidence contract"

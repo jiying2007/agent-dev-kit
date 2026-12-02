@@ -109,6 +109,32 @@ class TaskTrialsTest(unittest.TestCase):
                 with self.assertRaisesRegex(ManifestError, "task-0.*observation window"):
                     self.compare()
 
+    def test_registered_failure_replay_binds_and_checks_all_assigned_trials(self):
+        reference = self.data["trials"][0]["baseline"][0]
+        path = self.root / reference["path"]
+        envelope = json.loads(path.read_text())
+        check = json.loads((path.parent / envelope["acceptance"]["path"]).read_text())["checks"][0]["name"]
+        self.data["failure_replay"] = {"task_id": envelope["run"]["task_id"], "check": "acceptance/" + check}
+        with self.assertRaisesRegex(ManifestError, "frozen plan"):
+            self.compare()
+        self.data["plan"]["controls"]["dataset_ref"] = task_trial_controls_ref(self.data)
+        with self.assertRaisesRegex(ManifestError, "registered failure replay differs"):
+            self.compare()
+
+        def mark_failed(envelope, events, acceptance, root):
+            acceptance["status"] = "failed"
+            acceptance["checks"][0]["status"] = "failed"
+            acceptance["checks"][0]["evidence"] = write_json(root / "failed-check.json", {"synthetic": True})
+
+        for trial in range(len(self.data["trials"])):
+            self.mutate_observation(mark_failed, side="baseline", trial=trial)
+        replay = self.compare()["failure_replay"]
+        self.assertEqual(replay["status"], "observed-check-reproduced-and-passed")
+        self.assertEqual(replay["matched_observations"], {"baseline": 3, "candidate": 3})
+        self.data["trials"][0]["infrastructure_status"] = "failed"
+        with self.assertRaisesRegex(ManifestError, "infrastructure failure invalidates registered replay"):
+            self.compare()
+
     def test_task_window_boundaries_and_equivalent_timezones_are_valid(self):
         def change(envelope, *_):
             envelope["run"].update(started_at="2026-09-24T19:00:00+08:00",

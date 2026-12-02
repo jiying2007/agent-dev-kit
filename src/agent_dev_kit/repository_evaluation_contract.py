@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Tuple
 
 from .model import Manifest, ManifestError, ensure_within, sha256_file
+from .strict_json import StrictJSONError, unique_object
 
 
 CONTRACT_SCHEMA = "adk-repository-runtime-eval-contract/v1"
@@ -53,8 +54,8 @@ def _digest(value: Any) -> str:
 
 def _load_object(path: Path, label: str) -> Dict[str, Any]:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    except (OSError, json.JSONDecodeError, StrictJSONError) as exc:
         raise ManifestError("invalid {} JSON: {}".format(label, path)) from exc
     if not isinstance(value, dict):
         raise ManifestError("{} JSON root must be an object".format(label))
