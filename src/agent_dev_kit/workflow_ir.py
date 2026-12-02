@@ -15,6 +15,7 @@ import yaml
 
 from .model import Manifest, ManifestError
 from .safe_yaml import safe_load
+from .strict_json import StrictJSONError, read as read_strict_json
 
 
 POLICY_SCHEMA = "adk-workflow-ir-policy/v1"
@@ -82,8 +83,8 @@ def _strings(value: Any, label: str, *, non_empty: bool = True) -> list[str]:
 
 def _load_json(path: Path, label: str) -> Mapping[str, Any]:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        value = read_strict_json(path, regular_only=True)
+    except (OSError, StrictJSONError) as exc:
         raise ManifestError("{} is invalid: {}".format(label, exc)) from exc
     if not isinstance(value, dict):
         raise ManifestError("{} must be an object".format(label))

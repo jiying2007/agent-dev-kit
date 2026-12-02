@@ -11,7 +11,7 @@ from unittest import mock
 
 from jsonschema import Draft202012Validator
 
-from agent_dev_kit.model import Manifest, _compiled_schema_bundle
+from agent_dev_kit.model import Manifest, ManifestError, _compiled_schema_bundle
 from agent_dev_kit.validation_contract import validate_repository
 
 
@@ -19,6 +19,28 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ValidationReuseTests(unittest.TestCase):
+    def test_manifest_v5_rejects_v4_under_candidate_schema(self):
+        manifest = Manifest.load(ROOT)
+        self.assertEqual("5.0.0", manifest.data["schema_version"])
+        manifest.data["schema_version"] = "4.0.0"
+        self.assertTrue(manifest._json_schema_failures())
+
+    def test_manifest_and_schema_reject_ambiguous_inputs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "manifests").mkdir()
+            (root / "manifest.json").symlink_to(ROOT / "manifest.json")
+            with self.assertRaisesRegex(ManifestError, "invalid JSON manifest"):
+                Manifest.load(root)
+            (root / "manifest.json").unlink()
+            shutil.copyfile(ROOT / "manifest.json", root / "manifest.json")
+            source = (ROOT / "manifests/manifest.schema.json").read_text(encoding="utf-8")
+            (root / "manifests/manifest.schema.json").write_text(
+                source.replace("{", '{"type":"array",', 1), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ManifestError, "manifest schema is invalid JSON"):
+                Manifest.load(root)
+
     def test_identical_schema_bytes_at_two_roots_compile_once(self):
         _compiled_schema_bundle.cache_clear()
         with tempfile.TemporaryDirectory() as temp:

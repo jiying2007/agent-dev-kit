@@ -606,6 +606,23 @@ class ReleaseGitInputTest(unittest.TestCase):
         self.assertEqual(1, len(observed))
         self.assertFalse(observed[0].exists())
 
+    def test_public_publish_preserves_stable_latest_for_semver_prereleases(self):
+        versions = (("12.0.0-rc.1", True), ("12.0.0+build-id", False))
+        for version, prerelease in versions:
+            with self.subTest(version=version):
+                artifact = self.root / f"agent-dev-kit-{version}.tar.gz"
+                artifact.touch()
+                with mock.patch.object(release_artifacts, "_verified_archive_snapshot", return_value=(b"", "digest")), \
+                     mock.patch.object(release_artifacts, "_assert_publishable_release_artifact", return_value={}), \
+                     mock.patch.object(release.shutil, "which", return_value="/fixture/gh"), \
+                     mock.patch.object(release.subprocess, "run", return_value=mock.Mock(returncode=0)) as upload:
+                    plan = release.publish_release(version, "github", artifact, dry_run=True)
+                    upload.assert_not_called()
+                    release.publish_release(version, "github", artifact)
+                for command in (plan["command"], upload.call_args.args[0]):
+                    self.assertEqual(prerelease, "--prerelease" in command)
+                    self.assertEqual(prerelease, "--latest=false" in command)
+
 
 if __name__ == "__main__":
     unittest.main()

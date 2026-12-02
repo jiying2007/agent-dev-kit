@@ -20,6 +20,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class WorkflowIRTest(unittest.TestCase):
+    def test_policy_rejects_duplicate_keys_and_indirect_input(self) -> None:
+        canonical = ROOT / "manifests" / "workflow_ir_policy.json"
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            policy_path = Path(temporary_dir) / "policy.json"
+            raw = canonical.read_text(encoding="utf-8")
+            duplicate = raw.replace("{", '{"schema_version":"shadowed",', 1)
+            policy_path.write_text(duplicate, encoding="utf-8")
+            with self.assertRaisesRegex(ManifestError, "duplicate"):
+                load_policy(policy_path)
+            indirect_path = Path(temporary_dir) / "indirect.json"
+            indirect_path.symlink_to(canonical)
+            with self.assertRaisesRegex(ManifestError, "workflow IR policy is invalid"):
+                load_policy(indirect_path)
+
     def test_all_managed_workflows_compile_deterministically(self) -> None:
         manifest = Manifest.load(ROOT)
         first = compile_workflow_ir(manifest)

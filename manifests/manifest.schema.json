@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://agent-dev-kit.local/schemas/manifest-4.0.0.json",
-  "title": "agent-dev-kit manifest schema 4.0",
+  "$id": "https://agent-dev-kit.local/schemas/manifest-5.0.0.json",
+  "title": "agent-dev-kit manifest schema 5.0",
   "type": "object",
   "required": [
     "version",
@@ -251,7 +251,7 @@
       "$ref": "#/$defs/dependencies"
     },
     "schema_version": {
-      "const": "4.0.0"
+      "const": "5.0.0"
     },
     "product": {
       "type": "object",

@@ -13,7 +13,7 @@ from typing import Any, Dict, Iterable, List, Mapping, MutableSet, Optional, Seq
 
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import SchemaError
-from .strict_json import StrictJSONError, read as read_json
+from .strict_json import StrictJSONError, loads as load_json_bytes, read as read_json, read_bytes
 
 
 class ManifestError(ValueError):
@@ -23,7 +23,7 @@ class ManifestError(ValueError):
 def _validated_schema_bundle(source: str, raw: bytes) -> Tuple[Mapping[str, Any], Draft202012Validator]:
     try:
         return _compiled_schema_bundle(raw)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except StrictJSONError as exc:
         raise ManifestError("manifest schema is invalid JSON: {}".format(source)) from exc
 
 
@@ -35,7 +35,7 @@ def _compiled_schema_bundle(raw: bytes) -> Tuple[Mapping[str, Any], Draft202012V
     changed bytes still get a new validator, and invalid inputs are not cached.
     The wrapper retains source-specific JSON error diagnostics.
     """
-    value = json.loads(raw.decode("utf-8"))
+    value = load_json_bytes(raw)
     if not isinstance(value, dict):
         raise ManifestError("manifest schema must be a JSON object")
     try:
@@ -136,11 +136,9 @@ class Manifest:
     @classmethod
     def load(cls, root: Path, source: Optional[Path] = None) -> "Manifest":
         root = root.resolve()
-        source = (source or root / "manifest.json").resolve()
-        if not source.is_file():
-            raise ManifestError("manifest not found: {}".format(source))
+        source = (source or root / "manifest.json").absolute()
         try:
-            data = read_json(source)
+            data = read_json(source, regular_only=True)
         except StrictJSONError as exc:
             raise ManifestError("invalid JSON manifest: {}".format(exc)) from exc
         if not isinstance(data, dict):
@@ -209,8 +207,8 @@ class Manifest:
         if path.is_symlink() or not path.is_file():
             raise ManifestError("manifest schema missing or unsafe: {}".format(path))
         try:
-            raw = path.read_bytes()
-        except OSError as exc:
+            raw = read_bytes(path, regular_only=True)
+        except (OSError, StrictJSONError) as exc:
             raise ManifestError("manifest schema cannot be read: {}".format(path)) from exc
         return _validated_schema_bundle(str(path), raw)
 
@@ -355,7 +353,7 @@ class Manifest:
                     value = config.get(field)
                     if not isinstance(value, str) or not value or Path(value).is_absolute() or ".." in Path(value).parts:
                         failures.append("target {} has unsafe {}".format(name, field))
-                if self.data.get("schema_version") == "4.0.0":
+                if self.data.get("schema_version") in {"4.0.0", "5.0.0"}:
                     supported = config.get("supported_asset_kinds")
                     if not isinstance(supported, list) or not supported or not all(
                         item in ("agent", "skill") for item in supported
@@ -363,7 +361,7 @@ class Manifest:
                         failures.append("target {} has invalid supported_asset_kinds".format(name))
 
         if strict:
-            if self.data.get("schema_version") == "4.0.0":
+            if self.data.get("schema_version") in {"4.0.0", "5.0.0"}:
                 try:
                     from .targets import load_target_contract
 

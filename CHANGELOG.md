@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 12.0.0-rc.1 — 统一命令入口并启用 Manifest v5
+
+- CLI 帮助和调度由单一登记表生成。提供资产、变更和原生验证分组入口，以及只读的 11.x 迁移报告。
+- Manifest v5 使用有界严格 JSON 读取 canonical Manifest 和 Schema。Workflow IR 的策略与 Schema 共用同一读取约束。
+- 保留既有资产 ID 和迁移期命令。候选制品、真实运行时、效果及产品资格分别验收。
+
 ### 11.4.19 — 复用退役 Debug 的确定性调试方法
 
 - 现有系统化调试与离线 core Skill 吸收 BuildId、KASLR、模块身份和同条件修复验证约束，不新增模型、Skill 身份或独立运行时。
