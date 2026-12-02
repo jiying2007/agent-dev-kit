@@ -21,11 +21,11 @@
 ## 命令模板
 
 ```bash
-bash scripts/devkit.sh propose --change <change-id> --title "新增外设 bring-up"
-bash scripts/devkit.sh apply --change <change-id>
-bash scripts/devkit.sh verify --change <change-id>
-bash scripts/devkit.sh review --change <change-id> --result pass --blockers 0 --majors 0 --minors 0
-bash scripts/devkit.sh archive --change <change-id>
+bash scripts/devkit.sh change propose --change <change-id> --title "新增外设 bring-up"
+bash scripts/devkit.sh change apply --change <change-id>
+bash scripts/devkit.sh change verify --change <change-id>
+bash scripts/devkit.sh change review --change <change-id> --result pass --blockers 0 --majors 0 --minors 0
+bash scripts/devkit.sh change archive --change <change-id>
 ```
 
 ## 验收门禁

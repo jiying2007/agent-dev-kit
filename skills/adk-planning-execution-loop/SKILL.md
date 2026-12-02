@@ -1,8 +1,8 @@
 ---
 name: adk-planning-execution-loop
 description: "用于按已批准多阶段计划实际执行、定向验证、断点恢复与目标收敛；不用于只读计划审查、CI 等待查询或生成 Goal 合同。"
-version: 1.4.7
-last_updated: 2026-11-20
+version: 1.4.8
+last_updated: 2026-12-02
 triggers:
   - "执行计划"
   - "按现有计划继续执行"
@@ -40,10 +40,10 @@ constraints:
 7. **验收**：核对原验收分母、证据来源、未关闭项和独立验证；阶段 checkpoint 不完成父 Goal、不授予 commit/apply/release。外部写入结果不明时先对账再重试。
 
 ## Commands
-仅在适用阶段、且已验证 ADK 源路径后使用：
+验证 ADK 源路径后，按阶段使用：
 ```bash
 bash scripts/devkit.sh goal state-check --state <current.json> --summary-json
-bash scripts/devkit.sh verify --change <change-id>
+bash scripts/devkit.sh change verify --change <change-id>
 ```
 
 ## Failure Handling

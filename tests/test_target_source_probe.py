@@ -33,7 +33,7 @@ class TargetSourceProbeTest(unittest.TestCase):
     def test_cli_and_invalid_target(self) -> None:
         target = sorted(MANIFEST.direct_targets())[0]
         done = subprocess.run(
-            [sys.executable, "-m", "agent_dev_kit.cli", "target-source-probe",
+            [sys.executable, "-m", "agent_dev_kit.cli", "target", "source-probe",
              "--target", target, "--profile", "core", "--summary-json"],
             cwd=ROOT, text=True, capture_output=True, timeout=30,
         )
@@ -43,7 +43,7 @@ class TargetSourceProbeTest(unittest.TestCase):
         self.assertFalse(value["native_runtime_evidence"])
 
         failed = subprocess.run(
-            [sys.executable, "-m", "agent_dev_kit.cli", "target-source-probe",
+            [sys.executable, "-m", "agent_dev_kit.cli", "target", "source-probe",
              "--target", "missing-target", "--profile", "core", "--summary-json"],
             cwd=ROOT, text=True, capture_output=True, timeout=30,
         )

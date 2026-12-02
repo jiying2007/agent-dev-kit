@@ -396,7 +396,7 @@ class SkillTriggerMatrixTests(unittest.TestCase):
     def test_cli_smoke_uses_same_contract(self) -> None:
         _, skill, scope, _, prompt = next(item for item in _cases() if item[3])
         completed = subprocess.run(
-            ["bash", str(ROOT / "scripts/devkit.sh"), "match", "--skill", skill, "--scope", scope, "--text", prompt],
+            ["bash", str(ROOT / "scripts/devkit.sh"), "asset", "match", "--skill", skill, "--scope", scope, "--text", prompt],
             cwd=str(ROOT), check=False, text=True,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
         )
@@ -418,7 +418,7 @@ class SkillTriggerMatrixTests(unittest.TestCase):
             with self.subTest(prompt=prompt):
                 completed = subprocess.run(
                     ["bash", str(ROOT / "scripts/devkit.sh"),
-                     "match", "--text", prompt],
+                     "asset", "match", "--text", prompt],
                     cwd=str(ROOT), check=False, text=True,
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
                 )

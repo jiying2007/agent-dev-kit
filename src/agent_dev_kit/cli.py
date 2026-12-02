@@ -272,26 +272,18 @@ def _eval(argv: Sequence[str]) -> int:
     return evaluation_main(argv)
 
 
-def _group(actions: dict[str, str], argv: Sequence[str]) -> int:
+def _group(actions: dict[str, tuple[str, Callable[[Sequence[str]], int]]], argv: Sequence[str]) -> int:
     if not argv or argv[0] in ("help", "-h", "--help"):
         print("Available actions:")
-        for action, command in actions.items():
-            print(f"  {action:24s} {_COMMANDS[command][0]}")
+        for action, (description, _) in actions.items():
+            print(f"  {action:24s} {description}")
         return 0
     action, *arguments = argv
     command = actions.get(action)
     if command is None:
         print(f"[FAIL] unknown action: {action}", file=sys.stderr)
         return 2
-    return _COMMANDS[command][1](arguments)
-
-
-_ASSET_ACTIONS = {
-    "catalog": "catalog", "match": "match", "profile-footprint": "profile-footprint",
-    "phase-context": "phase-context", "skill-relationships": "skill-relationships",
-}
-_CHANGE_ACTIONS = {action: action for action in ("propose", "apply", "verify", "review", "archive")}
-_TARGET_ACTIONS = {"source-probe": "target-source-probe", "native-campaign": "native-campaign"}
+    return command[1](arguments)
 
 
 def _target(argv: Sequence[str]) -> int:
@@ -346,11 +338,7 @@ def _cmd_migrate(argv: Sequence[str]) -> int:
         "data": {
             "previous": {"version": previous.version, "manifest_sha256": previous.digest},
             "candidate": {"version": candidate.version, "manifest_sha256": candidate.digest},
-            "commands": {
-                legacy: f"adk {group} {action}"
-                for group, commands in (("asset", _ASSET_ACTIONS), ("change", _CHANGE_ACTIONS), ("target", _TARGET_ACTIONS))
-                for action, legacy in commands.items()
-            },
+            "commands": dict(_RETIRED_COMMANDS),
             "assets": {
                 "retained": sorted(assets[0] & assets[1]),
                 "removed": sorted(assets[0] - assets[1]),
@@ -376,6 +364,42 @@ def _script(path: str, argv: Sequence[str], *, action: str | None = None) -> int
     return subprocess.call(["bash", str(ROOT / path), *arguments], cwd=str(ROOT))
 
 
+_ASSET_ACTIONS = {
+    "catalog": ("生成或检索 Agent/Skill 目录", _cmd_catalog),
+    "match": ("按 Skill Content v2 匹配 Skill 路由", _cmd_match),
+    "profile-footprint": ("测量 Profile 资产体积", partial(_module_command, ".profile_context_footprint", with_root=True)),
+    "phase-context": ("解析阶段上下文", partial(_module_command, ".phase_context", with_root=True)),
+    "skill-relationships": ("查询 Skill 关系", partial(_module_command, ".skill_relationships", with_root=True)),
+}
+_CHANGE_ACTIONS = {
+    "propose": ("创建或推进变更提案", partial(_script, "scripts/workflow.sh", action="propose")),
+    "apply": ("应用已批准变更", partial(_script, "scripts/workflow.sh", action="apply")),
+    "verify": ("验证变更与证据", partial(_script, "scripts/workflow.sh", action="verify")),
+    "review": ("执行变更审查", partial(_script, "scripts/workflow.sh", action="review")),
+    "archive": ("归档已闭环变更", partial(_script, "scripts/workflow.sh", action="archive")),
+}
+_TARGET_ACTIONS = {
+    "source-probe": ("探测目标源码布局", partial(_module_command, ".target_source_probe", with_root=True)),
+    "native-campaign": ("准备、运行和收口原生运行时验证", partial(_module_command, ".native_campaign", with_root=True)),
+}
+
+# Historical command spellings for the read-only migration report.
+_RETIRED_COMMANDS = {
+    "catalog": "adk asset catalog",
+    "match": "adk asset match",
+    "profile-footprint": "adk asset profile-footprint",
+    "phase-context": "adk asset phase-context",
+    "skill-relationships": "adk asset skill-relationships",
+    "propose": "adk change propose",
+    "apply": "adk change apply",
+    "verify": "adk change verify",
+    "review": "adk change review",
+    "archive": "adk change archive",
+    "target-source-probe": "adk target source-probe",
+    "native-campaign": "adk target native-campaign",
+}
+
+
 _COMMANDS: dict[str, tuple[str, Callable[[Sequence[str]], int]]] = {
     "asset": ("目录、匹配、Profile、上下文与关系查询", partial(_group, _ASSET_ACTIONS)),
     "change": ("变更提案与交付流程", partial(_group, _CHANGE_ACTIONS)),
@@ -383,16 +407,9 @@ _COMMANDS: dict[str, tuple[str, Callable[[Sequence[str]], int]]] = {
     "manifest": ("检查 canonical manifest composition", _cmd_manifest),
     "migrate": ("只读比较旧版与候选资产和命令", _cmd_migrate),
     "doctor": ("检查运行环境与 M5-ready 前置条件", _cmd_doctor),
-    "catalog": ("生成或检索 Agent/Skill 目录", _cmd_catalog),
-    "match": ("按 Skill Content v2 匹配 Skill 路由", _cmd_match),
-    "phase-context": ("解析阶段上下文", partial(_module_command, ".phase_context", with_root=True)),
-    "profile-footprint": ("测量 Profile 资产体积", partial(_module_command, ".profile_context_footprint", with_root=True)),
-    "skill-relationships": ("查询 Skill 关系", partial(_module_command, ".skill_relationships", with_root=True)),
     "platform": ("检查平台契约、证据与目标", partial(_module_command, ".agent_platform_cli")),
     "export": ("确定性导出目标资产", partial(_delivery, "export")),
     "target": ("验证目标、探测布局或运行原生验证", _target),
-    "target-source-probe": ("探测目标源码布局", partial(_module_command, ".target_source_probe", with_root=True)),
-    "native-campaign": ("准备、运行和收口原生运行时验证", partial(_module_command, ".native_campaign", with_root=True)),
     "install": ("规划、应用或回滚安装", partial(_delivery, "install")),
     "lock": ("核验或显式清理目标写锁", partial(_delivery, "lock")),
     "benchmark": ("运行或展示资产平台性能基准", _cmd_benchmark),
@@ -404,11 +421,6 @@ _COMMANDS: dict[str, tuple[str, Callable[[Sequence[str]], int]]] = {
     "capability": ("检查 ADK 能力健康", _cmd_capability),
     "harness": ("检查目标仓 Harness readiness", _cmd_harness),
     "task-cost": ("生成任务成本与执行预算回执", _cmd_task_cost),
-    "propose": ("创建或推进变更提案", partial(_script, "scripts/workflow.sh", action="propose")),
-    "apply": ("应用已批准变更", partial(_script, "scripts/workflow.sh", action="apply")),
-    "verify": ("验证变更与证据", partial(_script, "scripts/workflow.sh", action="verify")),
-    "review": ("执行变更审查", partial(_script, "scripts/workflow.sh", action="review")),
-    "archive": ("归档已闭环变更", partial(_script, "scripts/workflow.sh", action="archive")),
 }
 
 

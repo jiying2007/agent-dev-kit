@@ -242,7 +242,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p reports/runtime "$RUNNER_TEMP/g21-native"
-          bash scripts/devkit.sh native-campaign prepare             --target claude-code             --profile core             --runtime-binary "$RUNTIME_BIN"             --runtime-version "$RUNTIME_VERSION"             --authority-id github-oidc-native-conformance             --execution-authority human-approved             --verification-backend ci-provenance-verifier             --auth-mode home             --timeout-seconds 180             --commands-json "$COMMANDS"             --assertions-json "$ASSERTIONS"             --receipt-path reports/runtime/claude-native-g21.json             --plan-out "$RUNNER_TEMP/g21-native/plan.json"             --candidate-contract-out "$RUNNER_TEMP/g21-native/candidate-contract.json"             --summary-json             > "$RUNNER_TEMP/g21-native/prepare-summary.json"
+          bash scripts/devkit.sh target native-campaign prepare             --target claude-code             --profile core             --runtime-binary "$RUNTIME_BIN"             --runtime-version "$RUNTIME_VERSION"             --authority-id github-oidc-native-conformance             --execution-authority human-approved             --verification-backend ci-provenance-verifier             --auth-mode home             --timeout-seconds 180             --commands-json "$COMMANDS"             --assertions-json "$ASSERTIONS"             --receipt-path reports/runtime/claude-native-g21.json             --plan-out "$RUNNER_TEMP/g21-native/plan.json"             --candidate-contract-out "$RUNNER_TEMP/g21-native/candidate-contract.json"             --summary-json             > "$RUNNER_TEMP/g21-native/prepare-summary.json"
 
       - name: Run semantic-v2 native campaign
         id: campaign_run
@@ -253,14 +253,14 @@ jobs:
           ASSERTIONS: ${{ steps.inputs.outputs.assertions }}
         run: |
           set -euo pipefail
-          bash scripts/devkit.sh native-campaign run             --plan "$RUNNER_TEMP/g21-native/plan.json"             --candidate-contract "$RUNNER_TEMP/g21-native/candidate-contract.json"             --commands-json "$COMMANDS"             --assertions-json "$ASSERTIONS"             --runtime-binary "$RUNTIME_BIN"             --evidence-out "$RUNNER_TEMP/g21-native/evidence.json"             --summary-json             > "$RUNNER_TEMP/g21-native/run-summary.json"
+          bash scripts/devkit.sh target native-campaign run             --plan "$RUNNER_TEMP/g21-native/plan.json"             --candidate-contract "$RUNNER_TEMP/g21-native/candidate-contract.json"             --commands-json "$COMMANDS"             --assertions-json "$ASSERTIONS"             --runtime-binary "$RUNTIME_BIN"             --evidence-out "$RUNNER_TEMP/g21-native/evidence.json"             --summary-json             > "$RUNNER_TEMP/g21-native/run-summary.json"
 
       - name: Finalize unsigned native receipt candidate
         id: finalize
         shell: bash
         run: |
           set -euo pipefail
-          bash scripts/devkit.sh native-campaign finalize             --plan "$RUNNER_TEMP/g21-native/plan.json"             --candidate-contract "$RUNNER_TEMP/g21-native/candidate-contract.json"             --evidence "$RUNNER_TEMP/g21-native/evidence.json"             --receipt-out reports/runtime/claude-native-g21.json             --final-contract-out "$RUNNER_TEMP/g21-native/final-contract.json"             --summary-json             > "$RUNNER_TEMP/g21-native/finalize-summary.json"
+          bash scripts/devkit.sh target native-campaign finalize             --plan "$RUNNER_TEMP/g21-native/plan.json"             --candidate-contract "$RUNNER_TEMP/g21-native/candidate-contract.json"             --evidence "$RUNNER_TEMP/g21-native/evidence.json"             --receipt-out reports/runtime/claude-native-g21.json             --final-contract-out "$RUNNER_TEMP/g21-native/final-contract.json"             --summary-json             > "$RUNNER_TEMP/g21-native/finalize-summary.json"
 
       - name: Sign exact canonical native receipt with GitHub OIDC
         id: sign

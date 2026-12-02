@@ -455,7 +455,7 @@ def match_text(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(prog="devkit.sh match")
+    parser = argparse.ArgumentParser(prog="devkit.sh asset match")
     parser.add_argument("--text", required=True)
     parser.add_argument("--skill")
     parser.add_argument("--scope", choices=("auto", "skill", "optional-skill"), default="auto")

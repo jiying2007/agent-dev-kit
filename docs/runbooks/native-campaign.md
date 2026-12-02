@@ -9,7 +9,7 @@ Create an external commands JSON with exactly four command arrays: `version`, `d
 Create a separate assertions JSON with exactly `discovery`, `load`, and `trigger`. Each stage must bind an independent semantic assertion with `stream=stdout|stderr|combined`, a bounded `contains` canary, and explicit `case_sensitive`. The assertion body is hashed into the plan; raw assertion text and runtime output are not written into evidence. A stage only passes when the runtime exits 0 **and** its semantic assertion matches. The assertion canary must not appear in that stage's command argv; prepare and run both reject self-fulfilling commands that embed the expected answer.
 
 ```bash
-bash scripts/devkit.sh native-campaign prepare \
+bash scripts/devkit.sh target native-campaign prepare \
   --target claude-code \
   --profile core \
   --runtime-binary /absolute/path/to/claude \
@@ -33,7 +33,7 @@ The candidate is not an active contract. Do not copy it into `manifests/target-c
 ## 2. Run
 
 ```bash
-bash scripts/devkit.sh native-campaign run \
+bash scripts/devkit.sh target native-campaign run \
   --plan /tmp/native-plan.json \
   --candidate-contract /tmp/claude-runtime-candidate.json \
   --commands-json /absolute/private/commands.json \
@@ -62,7 +62,7 @@ Any stage failure blocks subsequent stages. A failed or blocked campaign returns
 Only a complete three-stage campaign can produce a native conformance receipt:
 
 ```bash
-bash scripts/devkit.sh native-campaign finalize \
+bash scripts/devkit.sh target native-campaign finalize \
   --plan /tmp/native-plan.json \
   --candidate-contract /tmp/claude-runtime-candidate.json \
   --evidence /tmp/native-evidence.json \

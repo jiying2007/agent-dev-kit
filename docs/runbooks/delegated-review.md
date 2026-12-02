@@ -7,8 +7,8 @@ The owner may explicitly delegate source and evidence review to an independent A
 For an opted-in repository, the existing `review` operation requires the change's canonical `review-evidence.json`. The validator binds the policy, declared independent reviewer, separate Spec and Quality verdicts, findings, times and original source/evidence bytes before a positive state transition. `archive` revalidates the same record. The lifecycle actor is the person or agent actually executing that transition; the validated reviewer is recorded separately and can remain read-only. The owner remains the responsible delegator.
 
 ```bash
-rtk scripts/devkit.sh review --change <change-id> --result pass --blockers 0 --majors 0 --owner <actual-lifecycle-actor> --review-evidence <change-dir>/review-evidence.json
-rtk scripts/devkit.sh archive --change <change-id> --owner <actual-lifecycle-actor>
+rtk scripts/devkit.sh change review --change <change-id> --result pass --blockers 0 --majors 0 --owner <actual-lifecycle-actor> --review-evidence <change-dir>/review-evidence.json
+rtk scripts/devkit.sh change archive --change <change-id> --owner <actual-lifecycle-actor>
 ```
 
 Keep full semantic reasoning in `review-findings.md` before the lifecycle creates its summary `review-report.md`. Source-change records bind their exact base/head and `original_patch_sha256` to the source reference `evidence/original.patch`; the historical consumer independently checks its known original Git identities. Relative-to-record evidence references remain valid after the canonical archive move. Preserve historical verification files and dates; append the actual present review rather than rewriting past facts. The approval validator does not itself generate pass findings or infer them from CI. Its identity fields document the review process; they are not platform authentication.

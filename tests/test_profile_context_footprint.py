@@ -107,7 +107,7 @@ class ProfileContextFootprintTest(unittest.TestCase):
 
     def test_cli_matches_library_and_unknown_profile_fails(self) -> None:
         command = [
-            sys.executable, "-m", "agent_dev_kit.cli", "profile-footprint",
+            sys.executable, "-m", "agent_dev_kit.cli", "asset", "profile-footprint",
             "--profile", "core", "--compare", "embedded-fullstack", "--summary-json",
         ]
         completed = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=30)
@@ -116,7 +116,7 @@ class ProfileContextFootprintTest(unittest.TestCase):
         self.assertEqual(cli, compare_profiles(MANIFEST, "core", "embedded-fullstack"))
 
         ratchet = subprocess.run(
-            [sys.executable, "-m", "agent_dev_kit.cli", "profile-footprint",
+            [sys.executable, "-m", "agent_dev_kit.cli", "asset", "profile-footprint",
              "--profile", "core", "--ratchet", "--summary-json"],
             cwd=ROOT, text=True, capture_output=True, timeout=30,
         )
@@ -124,7 +124,7 @@ class ProfileContextFootprintTest(unittest.TestCase):
         self.assertEqual(json.loads(ratchet.stdout)["status"], "pass")
 
         failed = subprocess.run(
-            [sys.executable, "-m", "agent_dev_kit.cli", "profile-footprint",
+            [sys.executable, "-m", "agent_dev_kit.cli", "asset", "profile-footprint",
              "--profile", "missing-profile", "--summary-json"],
             cwd=ROOT, text=True, capture_output=True, timeout=30,
         )

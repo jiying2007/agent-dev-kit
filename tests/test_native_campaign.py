@@ -468,7 +468,7 @@ class NativeCampaignTest(unittest.TestCase):
                 sys.executable,
                 "-m",
                 "agent_dev_kit.cli",
-                "native-campaign",
+                "target", "native-campaign",
                 "--root",
                 str(ROOT),
                 "prepare",
@@ -526,7 +526,7 @@ class NativeCampaignTest(unittest.TestCase):
 
     def prepare_cli(self, plan_path: Path, candidate_path: Path) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [sys.executable, "-m", "agent_dev_kit.cli", "native-campaign",
+            [sys.executable, "-m", "agent_dev_kit.cli", "target", "native-campaign",
              *self.prepare_cli_args(plan_path, candidate_path)],
             cwd=ROOT, text=True, capture_output=True, timeout=60,
         )
@@ -738,7 +738,7 @@ class NativeCampaignTest(unittest.TestCase):
                 else:
                     os.mkfifo(output)
                 done = subprocess.run(
-                    [sys.executable, "-m", "agent_dev_kit.cli", "native-campaign",
+                    [sys.executable, "-m", "agent_dev_kit.cli", "target", "native-campaign",
                      "--root", str(ROOT), "run", "--plan", str(self.temp / "plan.json"),
                      "--candidate-contract", str(self.temp / "candidate.json"),
                      "--commands-json", str(self.temp / "commands.json"),
@@ -851,7 +851,7 @@ class NativeCampaignTest(unittest.TestCase):
                     sys.executable,
                     "-m",
                     "agent_dev_kit.cli",
-                    "native-campaign",
+                    "target", "native-campaign",
                     "--root",
                     str(ROOT),
                     *args,
