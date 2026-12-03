@@ -7,11 +7,12 @@ MANIFEST="$ROOT_DIR/manifests/adk_performance_budgets.json"
 SUMMARY_JSON=0
 STRICT=0
 TIMING_JSON=""
+COMPARE_TIMING_JSON=""
 
 usage() {
   cat <<USAGE
 Usage:
-  ./scripts/check-performance-budgets.sh [--summary-json] [--strict] [--timing-json <path>]
+  ./scripts/check-performance-budgets.sh [--summary-json] [--strict] [--timing-json <path>] [--compare-timing-json <baseline>]
 
 Checks ADK performance budgets:
   - budget contract JSON is valid
@@ -34,6 +35,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --timing-json)
       TIMING_JSON="${2:-}"
+      shift 2
+      ;;
+    --compare-timing-json)
+      COMPARE_TIMING_JSON="${2:-}"
       shift 2
       ;;
     -h|--help)
@@ -134,6 +139,13 @@ elif [[ "$STRICT" -eq 1 ]]; then
 fi
 
 status="pass"
+comparison=""
+if [[ -n "$COMPARE_TIMING_JSON" ]]; then
+  if [[ -z "$TIMING_JSON" ]] || ! comparison="$(PYTHONPATH="$ROOT_DIR/src${PYTHONPATH:+:$PYTHONPATH}" \
+    python3 -m agent_dev_kit.performance_timing "$MANIFEST" "$TIMING_JSON" --compare "$COMPARE_TIMING_JSON")"; then
+    record_failure "comparison requires two valid timing receipts"
+  fi
+fi
 if [[ "${#failures[@]}" -gt 0 ]]; then
   status="fail"
 elif [[ "${#warnings[@]}" -gt 0 ]]; then
@@ -141,9 +153,12 @@ elif [[ "${#warnings[@]}" -gt 0 ]]; then
 fi
 
 if [[ "$SUMMARY_JSON" -eq 1 ]]; then
-  printf '{"schema_version":1,"status":"%s","budgets":%s,"checked":%s,"failures":%s,"warnings":%s,"mode":"%s","elapsed_ms":%s,"budget_ms":%s,"strict":%s}\n' \
+  printf '{"schema_version":1,"status":"%s","budgets":%s,"checked":%s,"failures":%s,"warnings":%s,"mode":"%s","elapsed_ms":%s,"budget_ms":%s,"strict":%s' \
     "$status" "$budget_count" "$checked" "${#failures[@]}" "${#warnings[@]}" "$mode" "$elapsed_ms" "$budget_ms" "$STRICT"
+  [[ -z "$comparison" ]] || printf ',"comparison":%s' "$comparison"
+  printf '}\n'
 else
+  [[ -z "$comparison" ]] || printf '%s\n' "$comparison"
   if [[ "$status" == "pass" ]]; then
     echo "[PASS] ADK performance budgets budgets=$budget_count"
   elif [[ "$status" == "warn" ]]; then

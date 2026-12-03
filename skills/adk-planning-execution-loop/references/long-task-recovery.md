@@ -74,12 +74,12 @@ Open items:
 - **Goal Closure**：追溯原 goal_statement/completion_claim/claimant/独立 verifier/required_evidence/open_items/stop_condition (pass/replan/split/blocked/abort)。分报当前预算、历史预算合规、证据验真；milestone 不调用整体 final、不关闭父 Goal。
 - **Runtime 限制**：仅宿主真实 stop 触发停止实施并依既有权限重规划，不设人民币日费用硬限制。Skill 不能读宿主私有 Goal、控制 scheduler 或自签审批；外部原证缺失为 UNKNOWN，压缩摘要不放行。
 
-## Recovery handoff discipline
+## 恢复分支
 
-恢复只读最近可信 checkpoint、当前验收/阻塞、已核 source SHA 和最多三个 READY 动作；相同事件的成功动作不重放。仅用户指令、HEAD、失败、新证据或审核变化才更新派工。原始日志保留 raw_ref，高风险/语义冲突时回读。
+先核可信 checkpoint、原验收、source SHA 和至多三个 READY 动作。保留原日志 raw_ref，高风险或证据冲突时回读。
 
-## Interrupted effects and observable progress
+1. **实现存在、验证缺失**。核当前 diff（含未提交修改）及产物，只补当前快照的验证。
+2. **Workflow 或验收输入变化**。核当前指纹与 checkpoint，从最早受影响阶段重验。保留仍匹配的回执，先查最小失败检查及写集。仅在已有权限和可逆范围内裁决局部细节，权限扩大、产品要求变化、不可逆动作或原验收改变须重新审批。
+3. **外部动作结果未知**。按原 operation ID、目标和验收查可信回执。已完成只补索引或 checkpoint，确未开始且授权有效才重试。退出、缺文件或旧 `unknown` 均不足以重试。未知时保留原 ID，阻塞该依赖，继续无冲突的已批准工作。
 
-中断点涉及发布、迁移、评论或设备写入时，用原 operation ID、目标身份和原验收对账：可信回执已证明完成则只补索引/checkpoint；已证明未开始且原授权仍有效，才可重试；结果仍未知则阻塞该依赖，继续其他已批准且无冲突的 READY 工作。进程退出、缺少本地文件或旧 checkpoint 的 `unknown` 不等于外部操作未发生，不得换一个 ID 重新发送。
-
-继续时报告变化的验收项/产物身份/诊断证据；改计划、时间戳或重复查询不算进展。同输入/动作/失败两次且无新信息即停重放，证伪新假设或报具体 blocker。保留已完成子项产物/回执；阶段只关闭自身验收，父 Goal 未完成分母保留。
+仅在用户指令、快照、失败、证据或审核变化时更新派工。并行须有收益、隔离且宿主允许。汇报实际变化的验收、产物或证据。阶段仅关闭自身验收。

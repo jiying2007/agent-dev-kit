@@ -114,15 +114,28 @@ import subprocess
 import sys
 from pathlib import Path
 from agent_dev_kit.performance_timing import timing_values
+from agent_dev_kit.performance_environment import snapshot
 
 root, temporary = map(Path, sys.argv[1:])
+proc, cgroup = temporary / "proc-fixture", temporary / "cgroup-fixture"
+(proc / "pressure").mkdir(parents=True)
+(proc / "self").mkdir()
+(cgroup / "runner").mkdir(parents=True)
+(proc / "pressure/cpu").write_text("some avg10=0.00 avg60=1.25 avg300=0.10 total=121\n")
+(proc / "self/cgroup").write_text("0::/runner\n")
+(cgroup / "runner/cpu.max").write_text("250000 100000\n")
+environment = snapshot(root, temporary, proc=proc, cgroup=cgroup)
+assert environment["cpu_limit"] == {"period_us": 100000, "quota_us": 250000, "scope": "process-cgroup"}
+assert environment["procfs_pressure_avg60_percent"] == {"cpu": 1.25, "io": None}
+assert environment["workspace_volume_available_bytes"] is not None
 path = temporary / "timing-boundary.json"
 command = ["bash", str(root / "scripts/check-performance-budgets.sh"),
            "--summary-json", "--timing-json", str(path)]
 valid = {"schema_version": 1, "mode": "full", "elapsed_ms": 331902}
 
 # Formatting and unrelated nested fields never select the measured observation.
-for value in (valid, {"tests": [{"mode": "quick", "elapsed_ms": 1}], **valid}):
+for value in (valid, {"tests": [{"mode": "quick", "elapsed_ms": 1}], **valid},
+              {**valid, "environment": {"start": environment, "end": None}}):
     for indent in (None, 2):
         path.write_text(json.dumps(value, indent=indent, separators=(",", ":")), encoding="utf-8")
         result = subprocess.run(command, capture_output=True, text=True, check=False)
@@ -194,6 +207,24 @@ for choices in ([default, default], [specific, specific],
         raise AssertionError("invalid or ambiguous budget was accepted")
 print("[PASS] strict timing: 4 format/order cases, %d parser rejections, "
       "6 shell rejection cases, integer boundary and 6 budget-selection cases" % len(invalid))
+
+baseline = temporary / "baseline.json"
+row = {"name": "test_install", "elapsed_ms": 20000, "status": "pass"}
+baseline.write_text(json.dumps({**valid, "tests": [row],
+                               "environment": {"end": environment}}), encoding="utf-8")
+changed = {**environment, "procfs_pressure_avg60_percent": {"cpu": 1.25, "io": 68.3}}
+path.write_text(json.dumps({**valid, "elapsed_ms": 729151, "tests": [{**row, "elapsed_ms": 131708}],
+                            "environment": {"end": changed}}), encoding="utf-8")
+result = subprocess.run(command + ["--strict", "--compare-timing-json", str(baseline)],
+                        capture_output=True, text=True, check=False)
+report = json.loads(result.stdout)
+assert result.returncode == 1 and report["status"] == "fail", report
+comparison = report["comparison"]
+assert comparison["same_suite"] and comparison["current_exceeded"] and not comparison["baseline_exceeded"]
+assert comparison["changed_environment_fields"] == ["procfs_pressure_avg60_percent"]
+assert comparison["current_pressure_avg60_percent"]["io"] == 68.3
+assert comparison["largest_increases"][0]["delta_ms"] == 111708
+assert not comparison["causality_established"]
 PY
 
 echo "[PASS] performance budgets"

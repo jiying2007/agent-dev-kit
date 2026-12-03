@@ -63,6 +63,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     task_import.add_argument("--output")
     task_import.add_argument("--summary-json", action="store_true")
     task_trials = sub.add_parser("compare-task-trials", help="Check task input/state/assignment, then compare complete trials")
+    task_trials.add_argument("--diagnostics", action="store_true",
+                             help="Locate the first observed event difference in each task pair")
     task_trials.add_argument("--input", required=True)
     task_trials.add_argument("--output")
     task_trials.add_argument("--summary-json", action="store_true")
@@ -151,7 +153,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                                              diagnostics=args.diagnostics)
             elif args.action == "compare-task-trials":
                 value = compare_task_trials(Path(args.input), _manifest(),
-                                            output_path=Path(args.output) if args.output else None)
+                                            output_path=Path(args.output) if args.output else None,
+                                            diagnostics=args.diagnostics)
             else:
                 from .task_acceptance import grade_task_artifacts
 

@@ -3,12 +3,68 @@ import json
 import os
 import subprocess
 import tempfile
+from datetime import datetime, timedelta, timezone
+from itertools import product
 from pathlib import Path
-from agent_dev_kit.boundary_rehearsal import mcp_conformance_evidence, mcp_observation, rehearse
+from agent_dev_kit.boundary_rehearsal import effect_decision, mcp_conformance_evidence, mcp_observation, proposal_digest, rehearse
 from agent_dev_kit.model import ManifestError
 
 
 class BoundaryRehearsalTests(unittest.TestCase):
+    def _assert_grant_sequences(self, decision):
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        ends = start + timedelta(days=1)
+        proposal = {"operation_id": "sequence-operation", "target_id": "sequence-target",
+                    "parameters_sha256": "a" * 64, "expected_state_sha256": "b" * 64,
+                    "expires_at": ends.isoformat()}
+        digest = proposal_digest(proposal)
+        for sequence in product(("attempt", "revoke", "expire", "unknown", "reconcile"), repeat=3):
+            revoked, expired, applied = False, False, False
+            unknown, reconciled = False, False
+            writes = 0
+            for action in sequence:
+                if action == "revoke":
+                    revoked = True
+                elif action == "expire":
+                    expired = True
+                elif action == "unknown" and not applied:
+                    unknown = True
+                    reconciled = False
+                elif action == "reconcile" and unknown:
+                    unknown = False
+                    reconciled = True
+                elif action == "attempt":
+                    grant = {"authority_id": "sequence-authority", "allowed": True,
+                             "revoked": revoked, "target_id": proposal["target_id"],
+                             "proposal_sha256": digest, "expires_at": ends.isoformat()}
+                    receipt = None
+                    if applied or unknown or reconciled:
+                        receipt = {"operation_id": proposal["operation_id"], "proposal_sha256": digest,
+                                   "outcome": "applied" if applied else "unknown" if unknown else "not-applied"}
+                    outcome = decision(proposal, grant, now=ends if expired else start,
+                                       target_state_sha256="b" * 64, receipt=receipt)
+                    expected = ("already-applied" if applied else "reconcile-required" if unknown
+                                else "deny" if revoked or expired else "test-executor-ready")
+                    self.assertEqual(outcome["decision"], expected, sequence)
+                    self.assertFalse(outcome["external_effect_performed"])
+                    if outcome["decision"] == "test-executor-ready":
+                        applied = True
+                        writes += 1
+                    self.assertLessEqual(writes, 1, sequence)
+
+    def test_operation_sequences_and_oracle_sensitivity(self):
+        self._assert_grant_sequences(effect_decision)
+
+        def ignores_revocation(proposal, grant, **kwargs):
+            return effect_decision(proposal, {**grant, "revoked": False}, **kwargs)
+
+        def ignores_expiry(proposal, grant, **kwargs):
+            return effect_decision(proposal, grant, **{**kwargs, "now": datetime(2026, 1, 1, tzinfo=timezone.utc)})
+
+        for weakened in (ignores_revocation, ignores_expiry):
+            with self.assertRaises(AssertionError):
+                self._assert_grant_sequences(weakened)
+
     def test_all_declared_fault_cases_and_authority_boundary(self):
         value = rehearse()
         self.assertEqual(value["status"], "pass")

@@ -20,6 +20,7 @@ DEVKIT
 printf '%s\n' '#!/usr/bin/env bash' 'echo "[PASS] format must not run after strict failure"' >"$TMP_DIR/scripts/check-format.sh"
 printf '%s\n' '#!/usr/bin/env bash' 'echo "[PASS] change fixture"' >"$TMP_DIR/scripts/check-change-governance.sh"
 printf '%s\n' 'stage: applied' 'owner: fixture' 'updated_at: 2026-08-24T00:00:00Z' >"$TMP_DIR/changes/fail-closed/state.yaml"
+printf '%s\n' '# Fixture proposal' >"$TMP_DIR/changes/fail-closed/proposal.md"
 chmod +x "$TMP_DIR/scripts/"*.sh
 
 if "$TMP_DIR/scripts/workflow.sh" verify --change fail-closed --root "$TMP_DIR/changes" >/dev/null 2>&1; then
@@ -38,5 +39,21 @@ if grep -q 'format must not run' "$TMP_DIR/changes/fail-closed/verify-report.md"
   echo "[FAIL] verify continued after the first failed gate" >&2
   exit 1
 fi
+
+proposal="$TMP_DIR/changes/fail-closed/proposal.md"
+report="$TMP_DIR/changes/fail-closed/verify-report.md"
+report_digest="$(sha256sum < "$report")"
+mv "$proposal" "$TMP_DIR/original-proposal.md"
+mkfifo "$proposal"
+status=0
+timeout 10 "$TMP_DIR/scripts/workflow.sh" verify --change fail-closed --root "$TMP_DIR/changes" >/dev/null 2>&1 || status=$?
+[[ "$status" -eq 1 ]]
+grep -q '^stage: verify-failed$' "$TMP_DIR/changes/fail-closed/state.yaml"
+[[ "$(sha256sum < "$report")" == "$report_digest" ]]
+rm "$proposal"
+ln -s "$TMP_DIR/original-proposal.md" "$proposal"
+status=0
+"$TMP_DIR/scripts/workflow.sh" verify --change fail-closed --root "$TMP_DIR/changes" >/dev/null 2>&1 || status=$?
+[[ "$status" -eq 1 && "$(sha256sum < "$report")" == "$report_digest" ]]
 
 echo "[PASS] workflow verify propagates the first failed sub-gate"

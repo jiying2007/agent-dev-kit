@@ -80,6 +80,26 @@ fill_canonical_contract "$CHANGE_ID"
 fill_negative_results "$CHANGE_ID"
 "$ROOT_DIR/scripts/workflow.sh" verify --change "$CHANGE_ID" --root "$CHANGE_ROOT"
 grep -q 'VERIFY-001' "$CHANGE_ROOT/$CHANGE_ID/verify-report.md" || { echo "[FAIL] verify report missing contract verification id" >&2; exit 1; }
+verified_report="$CHANGE_ROOT/$CHANGE_ID/verify-report.md"
+old_report_sha="$(sha256sum < "$verified_report")"
+cp "$verified_report" "$TMP_DIR/old-verify-report.md"
+sed -i 's/smoke-change acceptance criterion/smoke-change revised criterion/' "$CHANGE_ROOT/$CHANGE_ID/proposal.md"
+if "$ROOT_DIR/scripts/workflow.sh" review --change "$CHANGE_ID" --root "$CHANGE_ROOT" --result pass --blockers 0 --majors 0 --minors 1; then
+  echo "[FAIL] review accepted evidence for an earlier acceptance criterion" >&2
+  exit 1
+fi
+grep -q '^stage: verify-failed$' "$CHANGE_ROOT/$CHANGE_ID/state.yaml"
+[[ "$(sha256sum < "$verified_report")" == "$old_report_sha" ]]
+"$ROOT_DIR/scripts/workflow.sh" verify --change "$CHANGE_ID" --root "$CHANGE_ROOT"
+[[ "$(sha256sum < "$verified_report")" != "$old_report_sha" ]]
+cp "$TMP_DIR/old-verify-report.md" "$verified_report"
+if "$ROOT_DIR/scripts/workflow.sh" review --change "$CHANGE_ID" --root "$CHANGE_ROOT" --result pass --blockers 0 --majors 0 --minors 1; then
+  echo "[FAIL] review accepted the earlier verification report for a current proposal" >&2
+  exit 1
+fi
+grep -q '^stage: verify-failed$' "$CHANGE_ROOT/$CHANGE_ID/state.yaml"
+[[ "$(sha256sum < "$verified_report")" == "$old_report_sha" ]]
+"$ROOT_DIR/scripts/workflow.sh" verify --change "$CHANGE_ID" --root "$CHANGE_ROOT"
 "$ROOT_DIR/scripts/workflow.sh" review --change "$CHANGE_ID" --root "$CHANGE_ROOT" --result pass --blockers 0 --majors 0 --minors 1
 "$ROOT_DIR/scripts/workflow.sh" archive --change "$CHANGE_ID" --root "$CHANGE_ROOT"
 
@@ -140,5 +160,28 @@ ARTIFACTS
 
 "$ROOT_DIR/scripts/workflow.sh" verify --change "$CHANGE_ID_ARTIFACT_PASS" --root "$CHANGE_ROOT"
 "$ROOT_DIR/scripts/workflow.sh" review --change "$CHANGE_ID_ARTIFACT_PASS" --root "$CHANGE_ROOT" --result pass --blockers 0 --majors 0 --minors 1
+sed -i 's/artifact-consistency-pass acceptance criterion/changed after review/' "$CHANGE_ROOT/$CHANGE_ID_ARTIFACT_PASS/proposal.md"
+if "$ROOT_DIR/scripts/workflow.sh" archive --change "$CHANGE_ID_ARTIFACT_PASS" --root "$CHANGE_ROOT"; then
+  echo "[FAIL] archive accepted a changed proposal after review" >&2
+  exit 1
+fi
+grep -q '^stage: verify-failed$' "$CHANGE_ROOT/$CHANGE_ID_ARTIFACT_PASS/state.yaml"
+
+change_dir="$CHANGE_ROOT/$CHANGE_ID_ARTIFACT_PASS"
+sed -i '/| REQ-001 |/a | REQ-002 | Independent criterion | MODIFIED | secondary | file | ACC-002 | stable | TASK-002 | VERIFY-002 | Evidence Index |' "$change_dir/proposal.md"
+printf '%s\n' '- [ ] TASK-002: independent check' >> "$change_dir/tasks.md"
+printf '%s\n' 'implementation v1' > "$change_dir/implementation.txt"
+printf '%s\n' 'stable artifact' > "$change_dir/artifact.txt"
+printf '%s\n' '{"VERIFY-001":["implementation.txt"],"VERIFY-002":["artifact.txt"]}' > "$change_dir/verification-inputs.json"
+"$ROOT_DIR/scripts/workflow.sh" verify --change "$CHANGE_ID_ARTIFACT_PASS" --root "$CHANGE_ROOT"
+cp "$change_dir/verify-report.md" "$TMP_DIR/bound-report.md"
+printf '%s\n' 'implementation v2' > "$change_dir/implementation.txt"
+if "$ROOT_DIR/scripts/workflow.sh" review --change "$CHANGE_ID_ARTIFACT_PASS" --root "$CHANGE_ROOT" --result pass 2>"$TMP_DIR/drift.log"; then
+  echo "[FAIL] review accepted changed implementation" >&2
+  exit 1
+fi
+grep -Fxq '[FAIL] verification inputs changed: VERIFY-001' "$TMP_DIR/drift.log"
+cmp "$TMP_DIR/bound-report.md" "$change_dir/verify-report.md"
+grep -q '^stage: verify-failed$' "$change_dir/state.yaml"
 
 echo "[PASS] workflow"

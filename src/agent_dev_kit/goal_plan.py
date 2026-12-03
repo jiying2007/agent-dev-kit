@@ -155,7 +155,19 @@ def _check(plan: dict, state: Optional[dict], *, for_resume: bool) -> dict:
             "parent_count": len(parents), "deliverable_count": len(items)}
 
 
-def render(plan: dict, state: Optional[dict] = None) -> str:
+# The caller supplies an observation from the host. Do not infer it from
+# arbitrary milestone, blocker, evidence-reference or next-action text.
+RESUME_OBSERVATIONS = {
+    "approved": ("原验收对应的当前快照验证", "核对已批准批次的第一个未验证交付"),
+    "ci-pending": ("同一 CI 运行的终态回执", "等待该运行的终态事件"),
+    "evidence-conflict": ("能解释差异的原始证据", "回读冲突引用并对账"),
+    "verification-missing": ("当前实现快照的验证回执", "核对当前 diff 后定位缺失验证，保留现有实现"),
+    "inputs-changed": ("变化范围与旧 checkpoint 的比对", "定位最早受影响阶段，保留仍匹配的回执"),
+    "external-effect-unknown": ("原操作 ID 对应的可信回执", "按原操作 ID 和目标身份对账，结果未知时禁止重放"),
+}
+
+
+def render(plan: dict, state: Optional[dict] = None, observation: Optional[str] = None) -> str:
     heading = "Goal 只读恢复摘要：" if state is not None else "Goal 草案（未启动、未修改既有目标）："
     lines = [heading, plan["objective"],
              "完整原合同：" + plan["original_goal_ref"],
@@ -173,15 +185,26 @@ def render(plan: dict, state: Optional[dict] = None) -> str:
              "阶段仅使用定向/里程碑验证；整体完成才运行 final。",
              "原目标全部验收保留；子项关闭不等于父目标完成，不重建或清零既有 Goal。"]
     if state is not None:
+        items = {item["id"]: item for item in plan["deliverables"]}
+        batch_items = [items[key] for key in plan["batch"]["deliverables"]]
+        if observation is not None:
+            missing, action = RESUME_OBSERVATIONS[observation]
+            if observation == "approved":
+                if state["blockers"]:
+                    missing, action = "阻塞解除证据", "核对当前阻塞引用"
+                elif all(item["status"] == "closed" for item in batch_items):
+                    missing, action = "批次关闭证据", "核对原批次收口记录"
+                elif not any(item["status"] in ("ready", "open") for item in batch_items):
+                    missing, action = "批次阻塞解除证据", "核对原批次阻塞及依赖"
+            lines += [f"当前阶段：{state['milestone']}（{observation}）",
+                      f"待核证据：{missing}", f"只读下一步：{action}"]
         lines += ["以下仅展示输入记录；证据内容未验真，不执行验证、重试或下一批次。",
                   "read_only=true; runtime_authority=false; completion_allowed=false; evidence_contents_verified=false",
                   "原批次条目（状态不代表执行许可）："]
-        items = {item["id"]: item for item in plan["deliverables"]}
-        for key in plan["batch"]["deliverables"]:
-            item = items[key]
+        for item in batch_items:
             dependencies = [f"{dep} [{items[dep]['status']}]" for dep in item["depends_on"]]
             unresolved = [dep for dep in item["depends_on"] if items[dep]["status"] != "closed"]
-            lines += [f"{key} [{item['status']}]：{item['outcome']}",
+            lines += [f"{item['id']} [{item['status']}]：{item['outcome']}",
                       "  原验收：" + ", ".join(item["parents"]),
                       "  依赖：" + (", ".join(dependencies) or "无"),
                       "  未关闭依赖：" + (", ".join(unresolved) or "无"),
@@ -207,7 +230,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("action", choices=("check", "render", "resume"))
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--state", type=Path)
+    parser.add_argument("--observation", choices=RESUME_OBSERVATIONS,
+                        help="explicit host observation for read-only resume navigation")
     args = parser.parse_args(argv)
+    if args.observation is not None and args.action != "resume":
+        parser.error("--observation is only available for resume")
     try:
         if args.action == "resume" and args.state is None:
             raise ValueError("resume requires --state")
@@ -220,7 +247,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.action == "check" or result["status"] == "fail":
             print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
         else:
-            output = render(plan, state)
+            output = render(plan, state, args.observation)
             if len(output.encode("utf-8")) + 1 > MAX_STATE_BYTES:
                 raise ValueError("rendered frontier exceeds byte limit; shorten current batch without dropping original criteria")
             print(output)

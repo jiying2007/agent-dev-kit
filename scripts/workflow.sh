@@ -152,17 +152,98 @@ require_stage() {
 write_state() {
   local change_dir="$1"
   local stage="$2"
+  local proposal_digest="${3:-}"
+  local input_binding="${4:-}"
 
   {
     echo "stage: $stage"
     echo "owner: $OWNER"
     echo "updated_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    if [[ -n "$proposal_digest" ]]; then
+      echo "verified_proposal_sha256: $proposal_digest"
+    fi
+    if [[ -n "$input_binding" ]]; then
+      echo "verified_inputs: $input_binding"
+    fi
     if [[ -n "$NOTES" ]]; then
       echo "notes: $NOTES"
     fi
   } > "$change_dir/state.yaml"
 
   printf '%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stage" "$OWNER" >> "$change_dir/history.log"
+}
+
+proposal_sha256() {
+  local proposal="$1/proposal.md" digest size
+  [[ -f "$proposal" && ! -L "$proposal" ]] || return 1
+  size="$(stat -c '%s' -- "$proposal")" || return 1
+  [[ "$size" =~ ^[0-9]{1,6}$ ]] && (( size <= 256000 )) || return 1
+  digest="$(sha256sum < "$proposal")" || return 1
+  printf '%s\n' "${digest%% *}"
+}
+
+verification_inputs() {
+  local change_dir="$1" root
+  shift
+  [[ -e "$change_dir/verification-inputs.json" || -L "$change_dir/verification-inputs.json" ]] || return 0
+  root="$(git -C "$change_dir" rev-parse --show-toplevel 2>/dev/null)" || root="$change_dir"
+  PYTHONPATH="$ROOT_DIR/src${PYTHONPATH:+:$PYTHONPATH}" "${ADK_PYTHON_BIN:-python3}" \
+    -m agent_dev_kit.workflow_verification "$change_dir" "$root" "$@"
+}
+
+require_verified_inputs() {
+  local change_dir="$1" state_binding report_binding="" current expected changed
+  state_binding="$(awk '/^verified_inputs:/ {print}' "$change_dir/state.yaml")" || return 1
+  if [[ -f "$change_dir/verify-report.md" ]]; then
+    report_binding="$(awk '/^- verified_inputs:/ {print}' "$change_dir/verify-report.md")" || return 1
+  fi
+  expected="${state_binding#verified_inputs: }"
+  if current="$(verification_inputs "$change_dir")"; then
+    if [[ -z "$expected" && -z "$report_binding" && -z "$current" ]]; then
+      return 0
+    fi
+    if [[ -n "$expected" && "$report_binding" == "- verified_inputs: $expected" && "$current" == "$expected" ]]; then
+      printf '%s\n' "$current"
+      return 0
+    fi
+    if [[ -n "$expected" && -n "$current" && "$report_binding" == "- verified_inputs: $expected" ]]; then
+      changed="$(verification_inputs "$change_dir" --previous "$expected")" || changed=""
+      [[ -z "$changed" ]] || echo "[FAIL] verification inputs changed: $changed" >&2
+    fi
+  fi
+  echo "[FAIL] verification input binding differs; run verify again" >&2
+  write_state "$change_dir" "verify-failed"
+  return 1
+}
+
+require_verified_proposal() {
+  local change_dir="$1" state_binding report_binding="" expected actual
+  state_binding="$(awk '/^verified_proposal_sha256:/ {print}' "$change_dir/state.yaml")" || return 1
+  if [[ -f "$change_dir/verify-report.md" ]]; then
+    report_binding="$(awk '/^- verified_proposal_sha256:/ {print}' "$change_dir/verify-report.md")" || return 1
+  fi
+  # Compatibility with states and reports written before proposal binding.
+  [[ -n "$state_binding" || -n "$report_binding" ]] || return 0
+  expected="${state_binding#verified_proposal_sha256: }"
+  if [[ ! "$expected" =~ ^[0-9a-f]{64}$ || "$report_binding" != "- verified_proposal_sha256: $expected" ]] ||
+      ! actual="$(proposal_sha256 "$change_dir")" || [[ "$actual" != "$expected" ]]; then
+    echo "[FAIL] proposal or verification report differs from the verified binding; run verify again" >&2
+    write_state "$change_dir" "verify-failed"
+    return 1
+  fi
+  printf '%s\n' "$expected"
+}
+
+confirm_verified_stage() {
+  local change_dir="$1" stage="$2" proposal_digest="$3" action="$4" input_binding="$5" observed inputs
+  require_stage "$change_dir" "$stage" "$action"
+  observed="$(require_verified_proposal "$change_dir")" || return 1
+  inputs="$(require_verified_inputs "$change_dir")" || return 1
+  require_stage "$change_dir" "$stage" "$action"
+  if [[ "$observed" != "$proposal_digest" || "$inputs" != "$input_binding" ]]; then
+    echo "[FAIL] verified proposal changed during $action; retry on the current state" >&2
+    return 1
+  fi
 }
 
 run_verify_checks() {
@@ -419,7 +500,16 @@ verify_change() {
       ;;
   esac
 
-  local report="$change_dir/verify-report.md"
+  local report="$change_dir/verify-report.md" proposal_digest current_digest input_binding current_binding
+  if ! proposal_digest="$(proposal_sha256 "$change_dir" 2>/dev/null)"; then
+    write_state "$change_dir" "verify-failed"
+    echo "[FAIL] proposal must be a bounded regular file" >&2
+    return 1
+  fi
+  if ! input_binding="$(verification_inputs "$change_dir")"; then
+    write_state "$change_dir" "verify-failed"
+    return 1
+  fi
   {
     echo "# 验证报告：$CHANGE_ID"
     echo
@@ -430,6 +520,10 @@ verify_change() {
     echo "  - scripts/check-format.sh"
     echo "  - scripts/check-change-governance.sh <change_dir>"
     echo "- 工件检查：proposal/design/tasks/checklist/negative-results"
+    echo "- verified_proposal_sha256: $proposal_digest"
+    if [[ -n "$input_binding" ]]; then
+      echo "- verified_inputs: $input_binding"
+    fi
     echo
     echo "## Verification Traceability"
     while IFS= read -r verification_id; do
@@ -439,8 +533,11 @@ verify_change() {
     echo
   } > "$report"
 
-  if validate_change_artifacts "$change_dir" >> "$report" 2>&1 && run_verify_checks >> "$report" 2>&1; then
-    write_state "$change_dir" "verified"
+  if validate_change_artifacts "$change_dir" >> "$report" 2>&1 &&
+      run_verify_checks >> "$report" 2>&1 &&
+      current_digest="$(proposal_sha256 "$change_dir")" && [[ "$proposal_digest" == "$current_digest" ]] &&
+      current_binding="$(verification_inputs "$change_dir")" && [[ "$input_binding" == "$current_binding" ]]; then
+    write_state "$change_dir" "verified" "$proposal_digest" "$input_binding"
     echo "[OK] verified: $change_dir"
     echo "[INFO] report: $report"
   else
@@ -501,6 +598,9 @@ review_change() {
     exit 1
   }
   require_stage "$change_dir" "verified" "review"
+  local proposal_digest input_binding
+  proposal_digest="$(require_verified_proposal "$change_dir")" || return 1
+  input_binding="$(require_verified_inputs "$change_dir")" || return 1
 
   [[ -n "$RESULT" ]] || {
     echo "[FAIL] --result is required for review" >&2
@@ -529,6 +629,7 @@ review_change() {
     write_state "$change_dir" "review-failed"
     exit 1
   fi
+  confirm_verified_stage "$change_dir" "verified" "$proposal_digest" "review" "$input_binding" || return 1
 
   local report="$change_dir/review-report.md"
   {
@@ -576,7 +677,7 @@ review_change() {
       exit 1
     fi
 
-    write_state "$change_dir" "review-passed"
+    write_state "$change_dir" "review-passed" "$proposal_digest" "$input_binding"
     echo "[OK] review passed: $change_dir"
     echo "[INFO] report: $report"
     return 0
@@ -601,6 +702,11 @@ archive_change() {
     echo "[FAIL] change is not review-passed (current: ${stage:-unknown}), use --force to archive" >&2
     exit 1
   fi
+  local proposal_digest="" input_binding=""
+  if [[ "$stage" == "review-passed" ]]; then
+    proposal_digest="$(require_verified_proposal "$change_dir")" || return 1
+    input_binding="$(require_verified_inputs "$change_dir")" || return 1
+  fi
 
   # Archived lifecycle state cannot preserve a review invalidated after review.
   validate_delegated_review "$change_dir" || return 1
@@ -618,7 +724,10 @@ archive_change() {
   [[ -z "$DELEGATED_RECORD_SHA256" ]] || archived_review_verdict="pass"
   repository_head="$(git -C "$change_dir" rev-parse HEAD 2>/dev/null || printf 'unavailable')"
 
-  write_state "$change_dir" "archived"
+  if [[ "$stage" == "review-passed" ]]; then
+    confirm_verified_stage "$change_dir" "$stage" "$proposal_digest" "archive" "$input_binding" || return 1
+  fi
+  write_state "$change_dir" "archived" "$proposal_digest" "$input_binding"
   cat > "$change_dir/provenance.md" <<PROVENANCE
 # Change Provenance: $CHANGE_ID
 

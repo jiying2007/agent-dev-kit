@@ -242,11 +242,11 @@
   },
   "document_digests": {
     "adk-delivery-gate": "aab11446661c9c24258fc58440e04322e7d6ab71f04be4247da85fee7146e32f",
-    "bugfix-delivery": "c7bcc32c2fca943779cfe6482be35a15d80e0337b04b38e000ecb11d2c443fe3",
+    "bugfix-delivery": "5e2a517f86a2215bd3f4b97fdaf93b2774de9f981dae989258ef6eaff2163e7f",
     "external-practice-absorption": "f0fd44b90e8e35f3d73bfd8a6d7d91523a99994feeb1135a1f52528c020d15a1",
-    "feature-delivery": "69cbae4ec37c7f320cb41a8ddce7ed72c0567c5b663c8e4024e84dc9477d299a",
+    "feature-delivery": "efead8dee86f2588e3bc3819476856d11415556a52741569e7ef73c688b0791f",
     "release-hardening": "0b85520437a8e79cdd9b52b94039f52b163c5934385b6eebc9a153a4876047c7",
-    "runtime-routing": "9d7948791e621a5b5cbd4717ee5d76120c67e2d99177d357045327add69ec9f8",
-    "skill-curation-delivery": "4bca16fb5746e3484e211ad401c30a602b3ac720e21e2ec29852d17bce1b0a6b"
+    "runtime-routing": "945fe43aa6390a0bd59f4537978bbdb73df4e7b9cde4d327c19a9472574a1903",
+    "skill-curation-delivery": "35cfe956914b3392d619a781d43d00b114c6fedf8620b03e30f07d6c43967bfc"
   }
 }

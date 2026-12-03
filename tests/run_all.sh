@@ -274,6 +274,14 @@ PASS_COUNT=0
 FAIL_COUNT=0
 TOTAL=0
 RUN_START_NS="$(date +%s%N)"
+TIMING_ENV_START=null
+timing_environment() {
+  PYTHONPATH="$ROOT_DIR/src${PYTHONPATH:+:$PYTHONPATH}" \
+    python3 -m agent_dev_kit.performance_environment "$ROOT_DIR" "$(dirname "$TIMING_JSON")"
+}
+if [[ -n "$TIMING_JSON" ]]; then
+  TIMING_ENV_START="$(timing_environment)" || TIMING_ENV_START=null
+fi
 declare -a RESULT_NAMES=()
 declare -a RESULT_STATUS=()
 declare -a RESULT_MS=()
@@ -288,10 +296,11 @@ json_string() {
 
 write_timing_json() {
   [[ -n "$TIMING_JSON" ]] || return 0
-  local run_end_ns elapsed_ms first i
+  local run_end_ns elapsed_ms first i environment_end
   run_end_ns="$(date +%s%N)"
   elapsed_ms=$(( (run_end_ns - RUN_START_NS) / 1000000 ))
   mkdir -p "$(dirname "$TIMING_JSON")"
+  environment_end="$(timing_environment)" || environment_end=null
   {
     printf '{\n'
     printf '  "schema_version": 1,\n'
@@ -301,6 +310,7 @@ write_timing_json() {
     printf '  "pass": %s,\n' "$PASS_COUNT"
     printf '  "fail": %s,\n' "$FAIL_COUNT"
     printf '  "elapsed_ms": %s,\n' "$elapsed_ms"
+    printf '  "environment": {"start":%s,"end":%s},\n' "$TIMING_ENV_START" "$environment_end"
     printf '  "slow_threshold_sec": %s,\n' "$SLOW_THRESHOLD_SEC"
     printf '  "tests": [\n'
     first=1

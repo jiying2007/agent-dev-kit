@@ -14,6 +14,7 @@ control contamination and state drift fail closed. No candidate is executed.
 from __future__ import annotations
 
 import re
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,8 @@ from .model import Manifest, ManifestError, canonical_json_bytes, sha256_bytes
 from .privacy_ref import validate_identifier, validate_sha256
 from .strict_json import loads
 from .task_evidence import (
-    _Package, _choice, _list, _object, _read_task_evidence, _reference, _timestamp, publish_task_report,
+    ImportedTaskEvidence, _Package, _choice, _list, _object, _read_task_evidence, _reference, _timestamp,
+    publish_task_report,
 )
 
 MAX_OBSERVATIONS = 120
@@ -76,7 +78,30 @@ def _conditions(value: Any, tasks: dict[str, dict[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _compare(package: _Package, manifest: Manifest) -> tuple[dict[str, Any], tuple[Path, ...]]:
+def _first_divergence(before: ImportedTaskEvidence, after: ImportedTaskEvidence, *,
+                      infrastructure_ok: bool) -> dict[str, Any]:
+    refs = {"baseline_events_ref": before.report["bindings"]["events_ref"],
+            "candidate_events_ref": after.report["bindings"]["events_ref"]}
+    if not infrastructure_ok:
+        return {"status": "insufficient-evidence", "reason": "infrastructure-failed", **refs}
+    include_model = before.model_events_complete and after.model_events_complete
+    sides = [
+        (item for item in evidence.projected_events if include_model or item[1] != "model-call")
+        for evidence in (before, after)
+    ]
+    scope = "recorded-events" if include_model else "process-events-only"
+    for position, (left, right) in enumerate(zip_longest(*sides), 1):
+        if left is not None and right is not None and left[1:] == right[1:]:
+            continue
+        return {"status": "diverged", "scope": scope, "position": position, **refs,
+                "baseline": None if left is None else {"sequence": left[0], "kind": left[1]},
+                "candidate": None if right is None else {"sequence": right[0], "kind": right[1]}}
+    return {"status": "match" if include_model else "insufficient-evidence",
+            "scope": scope, **refs}
+
+
+def _compare(package: _Package, manifest: Manifest, *,
+             diagnostics: bool = False) -> tuple[dict[str, Any], tuple[Path, ...]]:
     raw = package.read(package.name)
     decoded = loads(raw)
     fields = {"schema_version", "provenance", "plan", "task_bindings", "conditions", "grader_id", "trials"}
@@ -116,11 +141,13 @@ def _compare(package: _Package, manifest: Manifest) -> tuple[dict[str, Any], tup
     bytes_read = 0
     acceptance_compositions: dict[str, str] = {}
     replay_counts = {"baseline": 0, "candidate": 0}
+    divergences = []
     for raw_trial in _list(data["trials"], 64, "task trials"):
         trial = _object(raw_trial, {"trial_id", "infrastructure_status", "baseline", "candidate"}, "task trial")
         if replay is not None and trial["infrastructure_status"] == "failed":
             raise ManifestError("task trials: infrastructure failure invalidates registered replay")
         composed: dict[str, Any] = {"trial_id": trial["trial_id"], "infrastructure_status": trial["infrastructure_status"]}
+        observations_by_side: dict[str, dict[str, ImportedTaskEvidence]] = {"baseline": {}, "candidate": {}}
         for side in ("baseline", "candidate"):
             runs = []
             for reference in _list(trial[side], 128, "task observations"):
@@ -131,7 +158,8 @@ def _compare(package: _Package, manifest: Manifest) -> tuple[dict[str, Any], tup
                 # Descriptor-relative checking first, then the imported binding
                 # must match these exact bytes even if the path changes later.
                 observation_bytes, observation_ref = package.checked(reference)
-                imported = _read_task_evidence(package.directory / relative, manifest, contract)
+                imported = _read_task_evidence(package.directory / relative, manifest, contract,
+                                               project_events=diagnostics)
                 bytes_read += imported.bytes_read
                 if bytes_read + package.total > MAX_CAMPAIGN_BYTES:
                     raise ManifestError("task trials: campaign byte limit")
@@ -145,6 +173,8 @@ def _compare(package: _Package, manifest: Manifest) -> tuple[dict[str, Any], tup
                     raise ManifestError("task trials: synthetic and recorded provenance must not mix")
                 if task_id not in tasks:
                     raise ManifestError("task trials: unexpected task")
+                if diagnostics:
+                    observations_by_side[side][task_id] = imported
                 expected = tasks[task_id]
                 if (binding["input_snapshot_ref"] != "ref:" + expected["input_snapshot_sha256"]
                         or binding["workspace_snapshot_ref"] != "ref:" + expected["workspace_snapshot_sha256"]
@@ -181,6 +211,12 @@ def _compare(package: _Package, manifest: Manifest) -> tuple[dict[str, Any], tup
                 observation_refs.append(observation_ref)
             composed[side] = runs
         trials.append(composed)
+        if diagnostics:
+            baseline, candidate = observations_by_side["baseline"], observations_by_side["candidate"]
+            for task_id in sorted(baseline.keys() & candidate.keys()):
+                divergences.append({"trial_id": trial["trial_id"], "task_id": task_id, **_first_divergence(
+                    baseline[task_id], candidate[task_id], infrastructure_ok=trial["infrastructure_status"] == "ok"
+                )})
     comparison = _compare_effect_trials({"schema_version": "adk-effect-trials/v1", "plan": plan, "trials": trials},
                                         manifest, contract)
     if replay is not None and not all(replay_counts.values()):
@@ -198,11 +234,14 @@ def _compare(package: _Package, manifest: Manifest) -> tuple[dict[str, Any], tup
     if replay is not None:
         result["failure_replay"] = {**replay, "matched_observations": replay_counts,
                                     "status": "observed-check-reproduced-and-passed"}
+    if diagnostics:
+        result["event_comparisons"] = divergences
     inputs.extend(package.directory / name for name in package.cache)
     return result, tuple(inputs)
 
 
-def compare_task_trials(input_path: Path, manifest: Manifest, *, output_path: Path | None = None) -> dict[str, Any]:
+def compare_task_trials(input_path: Path, manifest: Manifest, *, output_path: Path | None = None,
+                        diagnostics: bool = False) -> dict[str, Any]:
     """Import complete assigned task populations and reuse existing statistics.
 
     Identity separation, chronology, native skill loading and capture completeness
@@ -211,7 +250,7 @@ def compare_task_trials(input_path: Path, manifest: Manifest, *, output_path: Pa
     """
     package = _Package(input_path)
     try:
-        report, inputs = _compare(package, manifest)
+        report, inputs = _compare(package, manifest, diagnostics=diagnostics)
         if output_path is not None:
             publish_task_report(report, output_path, inputs + (
                 manifest.root / "manifest.json", manifest.root / "manifests/agent_value_contracts.json",

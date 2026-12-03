@@ -104,6 +104,27 @@ def _replace_once(path: Path, pattern: str, replacement: str, label: str) -> Non
     path.write_text(updated, encoding="utf-8")
 
 
+_SKILL_PREREGISTRATION = "tests/fixtures/skill_method_ab_prereg.json"
+
+
+def _skill_preregistration(root: Path) -> dict:
+    from .strict_json import read
+
+    path = root / _SKILL_PREREGISTRATION
+    if not path.resolve().is_relative_to(root):
+        raise VersioningError(f"unsafe path for {_SKILL_PREREGISTRATION}")
+    if not path.is_file():
+        raise VersioningError(f"missing {_SKILL_PREREGISTRATION}")
+    try:
+        value = read(path, regular_only=True)
+    except (OSError, ValueError) as exc:
+        raise VersioningError(f"invalid {_SKILL_PREREGISTRATION}") from exc
+    candidate = value.get("candidate") if isinstance(value, dict) else None
+    if not isinstance(candidate, dict) or not isinstance(candidate.get("planned_release"), str):
+        raise VersioningError(f"invalid candidate.planned_release in {_SKILL_PREREGISTRATION}")
+    return value
+
+
 def version_identity_failures(root: Path) -> list[str]:
     root = root.resolve()
     try:
@@ -149,6 +170,13 @@ def version_identity_failures(root: Path) -> list[str]:
             continue
         if re.search(pattern, text) is None:
             failures.append(f"version mismatch in {label}")
+    try:
+        preregistration = _skill_preregistration(root)
+    except VersioningError as exc:
+        failures.append(str(exc))
+    else:
+        if preregistration["candidate"]["planned_release"] != f"v{version}":
+            failures.append(f"version mismatch in {_SKILL_PREREGISTRATION} candidate.planned_release")
     return failures
 
 
@@ -166,6 +194,13 @@ def sync_version_identity(
         raise VersioningError("version lock actor is invalid")
 
     current = _manifest_version(root / "manifest.json")
+    preregistration = _skill_preregistration(root)
+    if (preregistration.get("status") != "not-measured"
+            or preregistration.get("execution") != "no-model-runs"
+            or "source_sha" not in preregistration["candidate"]
+            or preregistration["candidate"]["source_sha"] is not None
+            or preregistration.get("results") != []):
+        raise VersioningError("active Skill preregistration has a bound run or source")
     _replace_once(
         root / "manifest.json",
         r'^(\s*"version"\s*:\s*")[^"]+("\s*,\s*)$',
@@ -201,6 +236,10 @@ def sync_version_identity(
         r'^(\s*"campaign_id"\s*:\s*"software-m5-)[^"]+("\s*,\s*)$',
         rf"\g<1>{target}\g<2>",
         "manifests/software_m5_eval_contract.json",
+    )
+    preregistration["candidate"]["planned_release"] = f"v{target}"
+    (root / _SKILL_PREREGISTRATION).write_text(
+        json.dumps(preregistration, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 
     lock_time = locked_at or datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")

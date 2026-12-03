@@ -212,10 +212,10 @@ for version in "${versions[@]}"; do
   fi
 
   image_id="$(docker image inspect --format '{{.Id}}' "$tool_image")"
-  image_contract="$(docker image inspect --format '{{ index .Config.Labels "io.agent-dev-kit.local-ci.contract" }}' "$tool_image")"
-  image_base="$(docker image inspect --format '{{ index .Config.Labels "io.agent-dev-kit.local-ci.base-image" }}' "$tool_image")"
-  image_definition="$(docker image inspect --format '{{ index .Config.Labels "io.agent-dev-kit.local-ci.definition-sha256" }}' "$tool_image")"
-  image_python="$(docker image inspect --format '{{ index .Config.Labels "io.agent-dev-kit.local-ci.python" }}' "$tool_image")"
+  image_contract="$(docker image inspect --format '{{ index .Config.Labels "io.agent-dev-kit.local-ci.contract" }}' "$image_id")"
+  image_base="$(docker image inspect --format '{{ index .Config.Labels "io.agent-dev-kit.local-ci.base-image" }}' "$image_id")"
+  image_definition="$(docker image inspect --format '{{ index .Config.Labels "io.agent-dev-kit.local-ci.definition-sha256" }}' "$image_id")"
+  image_python="$(docker image inspect --format '{{ index .Config.Labels "io.agent-dev-kit.local-ci.python" }}' "$image_id")"
   if [[ "$image_contract" != "v2" || "$image_base" != "$base_image" || "$image_definition" != "$definition_sha256" || "$image_python" != "$version" ]]; then
     echo "[FAIL] local CI image contract mismatch: $tool_image; rerun with --prepare" >&2
     failures=$((failures + 1))
@@ -243,8 +243,9 @@ for version in "${versions[@]}"; do
     --mount "type=bind,src=$INVENTORY_DIR,dst=/inventory,readonly" \
     --env "ADK_LOCAL_CI_MODE=$MODE" \
     --env "ADK_LOCAL_CI_PHASE=gates" \
+    --env "ADK_TIMING_IMAGE_DIGEST=$image_id" \
     --env "ADK_FILE_MODE_INVENTORY=/inventory/file-modes.z" \
-    "$tool_image" >"$gate_log" 2>&1; then
+    "$image_id" >"$gate_log" 2>&1; then
     echo "[FAIL] local CI gates failed: python=$version mode=$MODE" >&2
     tail -n 120 "$gate_log" >&2
     failures=$((failures + 1))
@@ -282,7 +283,7 @@ for version in "${versions[@]}"; do
     --mount "type=bind,src=$SNAPSHOT_SOURCE,dst=/source,readonly" \
     --env "ADK_LOCAL_CI_MODE=$MODE" \
     --env "ADK_LOCAL_CI_PHASE=audit" \
-    "$tool_image" >"$audit_log" 2>&1; then
+    "$image_id" >"$audit_log" 2>&1; then
     echo "[FAIL] local CI dependency audit failed: python=$version" >&2
     tail -n 120 "$audit_log" >&2
     failures=$((failures + 1))
