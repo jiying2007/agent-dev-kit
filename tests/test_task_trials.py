@@ -99,6 +99,44 @@ class TaskTrialsTest(unittest.TestCase):
         self.assertFalse(value["release_authorized"])
         self.assertFalse(value["quality_evidence_eligible"])
         self.assertEqual(value["evidence_scope"], "test-only")
+        self.assertNotIn("event_comparisons", value)
+
+    def test_optional_diagnostics_locate_changed_missing_and_reordered_events(self):
+        def compare_selected():
+            result = self.compare(diagnostics=True)
+            return next(item for item in result["event_comparisons"] if item["task_id"] == "task-0")
+
+        self.assertEqual(compare_selected()["status"], "match")
+
+        def changed(envelope, events, acceptance, root):
+            next(item for item in events["events"] if item["kind"] == "tool-call")["outcome"] = "blocked"
+
+        self.mutate_observation(changed)
+        item = compare_selected()
+        self.assertEqual(item["status"], "diverged")
+        self.assertEqual(item["candidate"]["kind"], "tool-call")
+        self.assertTrue(item["candidate_events_ref"].startswith("ref:"))
+        self.assertNotIn("blocked", json.dumps(item))
+
+        self.data = synthetic_task_trials(self.root)
+        def missing(envelope, events, acceptance, root):
+            events["events"].pop()
+        self.mutate_observation(missing)
+        item = compare_selected()
+        self.assertEqual(item["status"], "diverged")
+        self.assertIsNone(item["candidate"])
+
+        self.data = synthetic_task_trials(self.root)
+        def reordered(envelope, events, acceptance, root):
+            events["events"][1], events["events"][2] = events["events"][2], events["events"][1]
+        self.mutate_observation(reordered)
+        self.assertEqual(compare_selected()["position"], 2)
+
+        self.data = synthetic_task_trials(self.root)
+        def incomplete(envelope, events, acceptance, root):
+            events["coverage"]["model_calls"] = False
+        self.mutate_observation(incomplete)
+        self.assertEqual(compare_selected()["status"], "insufficient-evidence")
 
     def test_task_start_must_follow_registration_and_fit_the_window(self):
         for started_at in ("2026-09-24T09:00:00Z", "2026-09-24T10:30:00Z",

@@ -1,8 +1,8 @@
 ---
 name: adk-lightweight-planning
-description: "用于用户明确要求先给计划、尚不修改文件的只读编码方案；不用于已批准的长任务执行或自动开启外部写入。"
-version: 1.1.1
-last_updated: 2026-11-20
+description: "用于只给编码计划，输出步骤、验收和风险；不用于继续已批准计划或仅查询进度。"
+version: 1.1.2
+last_updated: 2026-12-02
 triggers:
   - "给我一个计划"
   - "制定计划"
@@ -18,6 +18,7 @@ non_triggers:
   - "任务太大需要拆解"
   - "并行施工"
   - "直接实现"
+  - "仅查看进度"
 inputs:
   - 用户目标、仓库上下文、显式约束、可用验证命令
 outputs:

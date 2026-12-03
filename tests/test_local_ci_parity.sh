@@ -131,6 +131,11 @@ for token in \
   }
 done
 rg -Fq -- 'ADK_FILE_MODE_INVENTORY=/inventory/file-modes.z' "$RUNNER"
+rg -Fq -- 'ADK_TIMING_IMAGE_DIGEST=$image_id' "$RUNNER"
+rg -Fq -- '"$image_id" >"$gate_log"' "$RUNNER"
+for label in contract base-image definition-sha256 python; do
+  rg -F "io.agent-dev-kit.local-ci.${label}\" }}" "$RUNNER" | rg -Fq '"$image_id"'
+done
 
 for forbidden in 'docker.sock' '.ssh' 'git push' 'release publish' 'software-m5 certify'; do
   if rg -Fq -- "$forbidden" "$RUNNER" "$ENTRYPOINT"; then

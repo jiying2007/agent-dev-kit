@@ -23,7 +23,7 @@ from typing import Any, Mapping
 
 from .agent_value_contracts import load_contract
 from .atomic_io import encode_json_document, validate_document_outputs, write_texts_atomic
-from .model import Manifest, ManifestError, sha256_bytes
+from .model import Manifest, ManifestError, canonical_json_bytes, sha256_bytes
 from .privacy_ref import validate_identifier, validate_sha256
 from .run_evidence import RunEvidenceObservation, emit_run_evidence
 from .strict_json import loads
@@ -366,7 +366,7 @@ def _acceptance(value: Any, package: _Package, run: Mapping[str, Any],
 
 
 def _import(package: _Package, manifest: Manifest, contract: Mapping[str, Any], *,
-            diagnostics: bool = False) -> dict[str, Any]:
+            diagnostics: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     raw = package.read(package.name)
     data = _object(loads(raw), {"schema_version", "provenance", "run", "input_snapshot", "workspace_snapshot",
                                "events", "acceptance", "artifacts", "skill_exposure"}, "observation")
@@ -388,7 +388,8 @@ def _import(package: _Package, manifest: Manifest, contract: Mapping[str, Any], 
     _, workspace_ref = package.checked(data["workspace_snapshot"])
     event_bytes, events_ref = package.checked(data["events"])
     acceptance_bytes, acceptance_ref = package.checked(data["acceptance"])
-    ledger = _events(loads(event_bytes), package, run["run_id"])
+    event_data = loads(event_bytes)
+    ledger = _events(event_data, package, run["run_id"])
     artifacts = _artifacts(data["artifacts"], package)
     acceptance_status, grader = _acceptance(loads(acceptance_bytes), package, run, artifacts, ledger)
     exposure = _object(data["skill_exposure"], {"target_skill", "expected", "content"}, "skill exposure")
@@ -472,7 +473,7 @@ def _import(package: _Package, manifest: Manifest, contract: Mapping[str, Any], 
         )
         diagnostic["evidence_refs"] = {"trace_ref": result["trace_ref"], "events_ref": events_ref}
         report["diagnostics"] = diagnostic
-    return report
+    return report, event_data
 
 
 @dataclass(frozen=True)
@@ -482,6 +483,8 @@ class ImportedTaskEvidence:
     report: dict[str, Any]
     inputs: tuple[Path, ...]
     bytes_read: int
+    projected_events: tuple[tuple[int, str, str], ...] = ()
+    model_events_complete: bool = False
 
 
 def read_task_evidence(input_path: Path, manifest: Manifest, *, diagnostics: bool = False) -> ImportedTaskEvidence:
@@ -491,14 +494,44 @@ def read_task_evidence(input_path: Path, manifest: Manifest, *, diagnostics: boo
 
 
 def _read_task_evidence(input_path: Path, manifest: Manifest,
-                        contract: Mapping[str, Any], *, diagnostics: bool = False) -> ImportedTaskEvidence:
+                        contract: Mapping[str, Any], *, diagnostics: bool = False,
+                        project_events: bool = False) -> ImportedTaskEvidence:
     """Reuse one caller-validated snapshot only within a comparison invocation."""
     package = _Package(input_path)
     try:
-        report = _import(package, manifest, contract, diagnostics=diagnostics)
-        return ImportedTaskEvidence(report, tuple(package.directory / name for name in package.cache), package.total)
+        report, event_data = _import(package, manifest, contract, diagnostics=diagnostics)
+        projected = _project_events(event_data["events"]) if project_events else ()
+        return ImportedTaskEvidence(report, tuple(package.directory / name for name in package.cache), package.total,
+                                    projected, event_data["coverage"]["model_calls"])
     finally:
         package.close()
+
+
+_EVENT_COMPARISON_FIELDS = {
+    "attempt": (),
+    "skill-load": ("skill", "primary"),
+    "tool-call": ("tool", "outcome"),
+    "model-call": (),
+    "human-intervention": ("category",),
+    "handoff": ("target", "outcome"),
+    "guardrail": ("name", "status"),
+    "termination": ("status", "category"),
+}
+
+
+def _project_events(events: list[dict[str, Any]]) -> tuple[tuple[int, str, str], ...]:
+    """Project validated observations without comparing volatile ids, costs or artifacts."""
+    attempts: dict[str, int] = {}
+    projected = []
+    for event in events:
+        kind = event["kind"]
+        fields = {key: event[key] for key in _EVENT_COMPARISON_FIELDS[kind]}
+        if kind == "attempt":
+            attempts[event["attempt_id"]] = len(attempts) + 1
+        if "attempt_id" in event:
+            fields["attempt"] = attempts[event["attempt_id"]]
+        projected.append((event["seq"], kind, sha256_bytes(canonical_json_bytes(fields))))
+    return tuple(projected)
 
 
 def publish_task_report(report: dict[str, Any], output_path: Path, inputs: tuple[Path, ...]) -> None:

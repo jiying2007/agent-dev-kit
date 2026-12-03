@@ -1,8 +1,8 @@
 ---
 name: bugfix-delivery
 description: 缺陷复现、根因定位、回归验证和审查闭环工作流
-version: 1.0.0
-last_updated: 2026-06-01
+version: 1.0.1
+last_updated: 2026-12-02
 primary_agent: application-engineer
 primary_skill: adk-systematic-debugging
 triggers:
@@ -73,3 +73,13 @@ rtk bash scripts/check-workflow-closure.sh --profile embedded-fullstack
 ## Quality Gate
 - 修复必须伴随回归测试或明确说明无法自动化的验证证据。
 - review 不接受“看起来修好了”作为完成证据。
+
+## Recovery
+
+先核对当前 diff（含未提交修改）、最后可信 checkpoint 和对应工件身份，再选择恢复阶段。
+
+| 观察 | 恢复动作 |
+|---|---|
+| 修复已在当前工作树，缺当前快照验证 | 保留修复，直接进入 `verify`，运行原复现条件下的回归。 |
+| Workflow、输入或依赖变化 | 比对当前指纹与旧检查点，回到最早受影响阶段。未受影响且仍匹配的证据可复用，历史失败保留。 |
+| 外部动作结果未知 | 按原操作 ID、目标身份和可信回执对账。确认完成只补检查点，确认未开始且仍获授权才可尝试，未知则阻塞该依赖。 |

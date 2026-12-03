@@ -54,3 +54,4 @@ python3.12 tools/control_plane/github_governance_admin.py \
 ## 回滚与证据
 
 如迁移失败，恢复 Ruleset 原 required contexts、旧 ADK 10.0.5 精确来源和其签名制品，并分别重建管理环境。不能将 CI 绿灯解释为当前 Product M5、G21 Native、G22 效果或 LTA-04 现场资格完成。不得使用 Codex/Work 付费模型回合来替代确定性测试。
+在已有计时回执上使用 `scripts/check-performance-budgets.sh --strict --summary-json --timing-json <current> --compare-timing-json <baseline>`，查看同名测试耗时增量、环境差异与结束时的 I/O/CPU 压力。诊断保留两次各自的超限标记。源码身份与执行环境的可比性仍按原始回执核实。

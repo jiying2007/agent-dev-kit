@@ -1,8 +1,8 @@
 ---
 name: skill-curation-delivery
 description: 技能候选筛选、core/optional 归属和触发质量验证工作流
-version: 1.1.1
-last_updated: 2026-11-03
+version: 1.1.2
+last_updated: 2026-12-02
 primary_agent: requirements-analyst
 primary_skill: adk-requirements-triage
 triggers:
@@ -79,3 +79,13 @@ rtk bash scripts/devkit.sh validate --strict
 - 每个晋级 Skill 必须有唯一可辨识 description 和明确非触发条件。
 - core/optional/reject 结论必须可复查。
 - plugin/marketplace 晋级必须显式记录 `hooks: {}`、source path containment、install/auth policy 和 rollback path；缺任一项固定 needs-fix。
+
+## Target Host Acceptance
+
+使用发布入口导出的实际包和干净工作区。记录目标宿主及版本、包 digest、profile、启动范围、允许工具和用例输入。在已有 `trigger-matrix.md` 与 `verify-report.md` 中逐项保留期望、实际观察、证据引用和结论。
+
+- **发现与触发**：检查宿主实际发现的入口。分别运行正触发、相邻 Skill 和非触发，观察宿主是否实际加载预期 Skill。
+- **回退**：在另一个隔离副本中令参考文件缺失或工具不可用，观察是否给出可执行的回退、明确剩余限制并保持原权限。
+- **最终产物**：检查用户要求的工件和可证伪验收条件，保留失败样例。
+
+导出及静态检查、宿主发现、实际激活、产物效果分别记证据。未执行的宿主环节记 `not-measured`，晋级判断按目标所需的实际证据执行。清理隔离安装使用目标宿主已有回滚路径。

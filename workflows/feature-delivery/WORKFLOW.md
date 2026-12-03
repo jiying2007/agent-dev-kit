@@ -1,8 +1,8 @@
 ---
 name: feature-delivery
 description: 新功能从需求收敛到验证评审的交付工作流
-version: 1.0.0
-last_updated: 2026-06-01
+version: 1.0.1
+last_updated: 2026-12-02
 primary_agent: requirements-analyst
 primary_skill: adk-requirements-triage
 triggers:
@@ -82,3 +82,15 @@ rtk bash scripts/devkit.sh validate --strict
 ## Quality Gate
 - 每个功能必须可追溯到需求、设计、任务和测试。
 - 没有验证证据不得进入 `review-passed`。
+
+## Stage Handoffs
+
+在原 Canonical Change Contract 中核对以下交接。消费者发现必需证据缺失时，将具体条目退回产生它的阶段。
+
+| 交接 | 消费者及通过信号 |
+|---|---|
+| `REQ/ACC → TASK` | 实施者能从每个变更的验收项追到有归属的任务，并能区分预期行为和反例。 |
+| `TASK → VERIFY` | 验证者能用任务对应的实际快照运行相关检查，记录原验收 ID、实际结果和证据引用。 |
+| `VERIFY → review → archive` | 审查者逐项对照需求及 diff，能据反例或缺失证据拒绝放行。归档者核对审查结论与验证快照一致。 |
+
+上游变更时沿受影响的 `REQ → ACC → TASK → VERIFY` 重验，并重新执行依赖这些结果的审查。保留未受影响且身份和时效仍匹配的回执及历史负结果。

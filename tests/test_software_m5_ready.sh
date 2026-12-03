@@ -170,6 +170,18 @@ with tempfile.TemporaryDirectory() as version_identity_temp:
         '  "tasks": "tasks.jsonl"\n}\n',
         encoding="utf-8",
     )
+    prereg = version_root / "tests" / "fixtures" / "skill_method_ab_prereg.json"
+    prereg.parent.mkdir(parents=True)
+    history = [{"planned_release": "v7.0.0", "model_runs": 0}]
+    fixture = {"status": "not-measured", "execution": "no-model-runs", "results": [],
+               "candidate": {"planned_release": "v7.0.0", "source_sha": None},
+               "unexecuted_candidate_history": history}
+    prereg.write_text(json.dumps(fixture), encoding="utf-8")
+    assert version_identity_failures(version_root) == [
+        "version mismatch in tests/fixtures/skill_method_ab_prereg.json candidate.planned_release"
+    ]
+    fixture["candidate"]["planned_release"] = "v7.0.1"
+    prereg.write_text(json.dumps(fixture), encoding="utf-8")
     assert version_identity_failures(version_root) == []
     campaign_path.write_text(
         campaign_path.read_text(encoding="utf-8").replace("software-m5-7.0.1", "software-m5-7.0.0"),
@@ -188,6 +200,18 @@ with tempfile.TemporaryDirectory() as version_identity_temp:
     assert version_identity_failures(version_root) == []
     assert "software-m5-7.0.2" in campaign_path.read_text(encoding="utf-8")
     assert "version: 7.0.2" in (version_root / ".version-lock").read_text(encoding="utf-8")
+    bumped = json.loads(prereg.read_text(encoding="utf-8"))
+    assert bumped["candidate"] == {"planned_release": "v7.0.2", "source_sha": None}
+    assert bumped["unexecuted_candidate_history"] == history
+    bumped["candidate"]["source_sha"] = "a" * 40
+    prereg.write_text(json.dumps(bumped), encoding="utf-8")
+    try:
+        sync_version_identity(version_root, "7.0.3", "Test")
+    except VersioningError:
+        assert json.loads((version_root / "manifest.json").read_text())["version"] == "7.0.2"
+        assert json.loads(prereg.read_text()) == bumped
+    else:
+        raise AssertionError("a source-bound preregistration must not be relabeled")
 
 
 with tempfile.TemporaryDirectory() as source_identity_temp:

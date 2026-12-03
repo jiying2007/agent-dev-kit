@@ -47,6 +47,36 @@ class SkillConsumerUsabilityTests(unittest.TestCase):
         return next(path for path in self.exports[target].rglob("SKILL.md")
                     if path.parent.name == name)
 
+    def test_exported_planning_skills_keep_distinct_request_and_recovery_boundaries(self) -> None:
+        plan = "adk-lightweight-planning"
+        execute = "adk-planning-execution-loop"
+        for prompt, expected in (
+            ("只要计划不要执行", plan),
+            ("按现有计划继续执行", execute),
+            ("恢复执行已批准任务", execute),
+            ("仅查看进度", None),
+            ("仅查询CI状态", None),
+        ):
+            with self.subTest(prompt=prompt):
+                observed = match_text(self.manifest, prompt)
+                if expected is None:
+                    self.assertNotIn(observed.get("skill"), (plan, execute), observed)
+                    self.assertEqual("deny", observed.get("mutation_permission"), observed)
+                else:
+                    self.assertEqual(expected, observed.get("skill"), observed)
+        for target in self.exports:
+            with self.subTest(target=target):
+                draft, continuation = self.entry(target, plan), self.entry(target, execute)
+                self.assertEqual(draft.parent.parent, continuation.parent.parent)
+                for entry, purpose in ((draft, "只给编码计划"), (continuation, "恢复已批准")):
+                    head = yaml.safe_load(entry.read_text().split("---", 2)[1])
+                    self.assertIn(purpose, head["description"])
+                    self.assertIn("查询进度", head["description"])
+                recovery = continuation.parent / "references" / "long-task-recovery.md"
+                for expected in ("实现存在、验证缺失", "Workflow 或验收输入变化",
+                                 "外部动作结果未知", "原 operation ID"):
+                    self.assertIn(expected, recovery.read_text())
+
     def test_published_catalog_queries_cover_core_and_nested_optional(self) -> None:
         text = (ROOT / "optional-skills" / OPTIONAL[0] / "SKILL.md").read_text()
         commands = [shlex.split(line) for line in text.splitlines()

@@ -90,3 +90,43 @@ print("[PASS] canonical Python release control plane and release manifest identi
 PY
 
 python3 tests/test_install_upgrade.py ReleaseUpgradeRehearsalTest
+
+python3 - <<'PY'
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile, ZipInfo
+
+from agent_dev_kit.wheel_reproducibility import _difference, _freeze
+
+with TemporaryDirectory() as directory:
+    left, right = (Path(directory) / filename for filename in ("left.whl", "right.whl"))
+    with ZipFile(left, "w") as archive:
+        archive.writestr(ZipInfo("stable.py", (2026, 1, 1, 0, 0, 0)), "same")
+        archive.writestr("changed.py", "before")
+        archive.writestr("removed.py", "old")
+    with ZipFile(right, "w") as archive:
+        archive.writestr("changed.py", "after")
+        archive.writestr(ZipInfo("stable.py", (2026, 1, 2, 0, 0, 0)), "same")
+        archive.writestr("added.py", "new")
+    delta = _difference(left, right)
+    assert delta["added"] == ["added.py"] and delta["removed"] == ["removed.py"]
+    assert delta["entry_order_changed"]
+    by_path = {item["path"]: item["fields"] for item in delta["changed"]}
+    assert "content" in by_path["changed.py"]
+    assert by_path["stable.py"] == ["timestamp"]
+
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    source = root / "source"
+    (source / "src").mkdir(parents=True)
+    for name in ("pyproject.toml", "README.md", "LICENSE"):
+        (source / name).write_text("test\n", encoding="utf-8")
+    module = source / "src" / "data.py"
+    module.write_text("payload\n", encoding="utf-8")
+    module.chmod(0o664)
+    baseline = _freeze(source, root / "baseline")
+    module.chmod(0o644)
+    assert _freeze(source, root / "normalized") == baseline
+    module.chmod(0o755)
+    assert _freeze(source, root / "executable") != baseline
+PY

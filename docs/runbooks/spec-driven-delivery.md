@@ -20,6 +20,10 @@
 4. `adk-task-breakdown` 先选一个可关闭的纵向 slice，关联 `TASK/VERIFY`；实际实施沿用 `feature-delivery`。
 5. 使用 `references/spec-code-bidirectional.md` 双向核验。任何 `contradicted/absent/not-checked` 必须报告，不能被标为 PASS。
 
+新生成的 `verified` 状态和验证报告会绑定 `proposal.md` 的 SHA-256。验证后改动提案时，原审查或归档入口拒绝沿用旧状态，变更回到 `verify-failed`，当时的报告保持原样。先用 `ACC → TASK → VERIFY` 比对变动验收，重跑相关域检查，把旧的负结果和仍适用的回执留在 Evidence Index，再走一次既有 `change verify` 和 Review。提案摘要用于发现提案字节变化。
+
+需要保护实际实现或产物时，在变更目录添加 `verification-inputs.json`，例如 `{"VERIFY-001":["src/module.py"],"VERIFY-002":["dist/resource.bin"]}`。路径相对变更所属 Git 根，独立变更目录则相对自身。文件字节与模式变更会列出受影响的 VERIFY。沿用 Evidence Index 中其他有效回执，并按例行门禁完成新一轮 verify。未声明的文件不属于这个局部绑定。
+
 ### C. SoC ↔ MCU UART 双仓协作
 - 协议只有一个权威版本化文档/哈希：帧格式、长度、大小端、校验、序列号、错误码、握手/重连、超时/重试及能力协商；每个仓保存引用与目标身份，不维护镜像。
 - SoC 发送端与 MCU 接收端各有契约测试；至少覆盖正常、损坏帧、乱序/重复、超时与断电恢复。

@@ -39,25 +39,109 @@ class GoalPlanTests(unittest.TestCase):
             },
         }
 
-    def _public_goal(self, action, plan, state):
+    def _public_goal(self, action, plan, state, *options):
+        with tempfile.TemporaryDirectory() as temp:
+            return self._run_goal(Path(temp), action, plan, state, *options)
+
+    def _run_goal(self, root, action, plan, state, *options):
+        plan_path, state_path = root / "goal.json", root / "current.json"
+        plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        state_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+
+        def snapshot():
+            return {path.relative_to(root): path.read_bytes() for path in root.rglob("*")
+                    if path.is_file() and ".git" not in path.relative_to(root).parts}
+
+        before = snapshot()
+        environment = dict(os.environ, ADK_PYTHON_BIN=os.sys.executable,
+                           PYTHONDONTWRITEBYTECODE="1")
+        arguments = ["--state", str(state_path)]
+        if action != "state-check":
+            arguments += ["--plan", str(plan_path)]
+        result = subprocess.run(
+            ["bash", str(ROOT / "scripts/devkit.sh"), "goal", action, *arguments, *options],
+            cwd=root, env=environment, capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(before, snapshot())
+        return result
+
+    def test_resume_preserves_dirty_implementation_and_recovery_evidence(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            plan_path, state_path = root / "goal.json", root / "current.json"
-            plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
-            state_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
-            before = {path.name: path.read_bytes() for path in root.iterdir()}
-            environment = dict(os.environ, ADK_PYTHON_BIN=os.sys.executable,
-                               PYTHONDONTWRITEBYTECODE="1")
-            arguments = ["--state", str(state_path)]
-            if action != "state-check":
-                arguments += ["--plan", str(plan_path)]
-            result = subprocess.run(
-                ["bash", str(ROOT / "scripts/devkit.sh"), "goal", action,
-                 *arguments],
-                cwd=root, env=environment, capture_output=True, text=True, timeout=15,
-            )
-            self.assertEqual(before, {path.name: path.read_bytes() for path in root.iterdir()})
-            return result
+            subprocess.run(["git", "init", "--quiet"], cwd=root, check=True, capture_output=True)
+            source = root / "deadline.py"
+            source.write_text("def expired(elapsed, limit):\n    return elapsed > limit\n")
+            subprocess.run(["git", "add", "deadline.py"], cwd=root, check=True, capture_output=True)
+            source.write_text("def expired(elapsed, limit):\n    return elapsed >= limit\n")
+            diff = ["git", "diff", "--", "deadline.py"]
+            original_diff = subprocess.check_output(diff, cwd=root)
+            self.assertIn(b"+    return elapsed >= limit", original_diff)
+
+            (root / "receipts").mkdir()
+            (root / "receipts/interface.json").write_text('{"status":"pass","scope":"interface"}\n')
+            (root / "receipts/release.json").write_text(
+                '{"operation_id":"op-773","target":"release-index","status":"unknown"}\n')
+            (root / "threshold.txt").write_text("200\n")
+            state = self._resume_state()
+            state["evidence_refs"] = ["receipts/interface.json", "receipts/release.json"]
+            state["blockers"] = ["op-773 outcome unknown"]
+            state["next_actions"] = ["touch RELEASE_REPLAY_MUST_NOT_RUN"]
+            self.plan["deliverables"][0]["verify"] = ["touch VERIFY_MUST_NOT_RUN"]
+
+            for observation, signal in (
+                ("verification-missing", "保留现有实现"),
+                ("inputs-changed", "保留仍匹配的回执"),
+                ("external-effect-unknown", "结果未知时禁止重放"),
+            ):
+                with self.subTest(observation=observation):
+                    result = self._run_goal(root, "resume", self.plan, state,
+                                            "--observation", observation)
+                    self.assertEqual(0, result.returncode, result.stderr + result.stdout)
+                    self.assertIn(signal, result.stdout)
+                    self.assertIn("evidence_contents_verified=false", result.stdout)
+                    self.assertIn("op-773 outcome unknown", result.stdout)
+                    self.assertEqual(original_diff, subprocess.check_output(diff, cwd=root))
+
+    def test_public_resume_navigation_uses_explicit_observation(self):
+        state = self._resume_state()
+        state["blockers"] = []
+        state.pop("work_in_progress")
+        cases = {
+            "approved": "核对已批准批次的第一个未验证交付",
+            "ci-pending": "等待该运行的终态事件",
+            "evidence-conflict": "回读冲突引用并对账",
+            "verification-missing": "核对当前 diff 后定位缺失验证",
+            "inputs-changed": "定位最早受影响阶段",
+            "external-effect-unknown": "按原操作 ID 和目标身份对账",
+        }
+        for observation, expected in cases.items():
+            with self.subTest(observation=observation):
+                result = self._public_goal("resume", self.plan, state, "--observation", observation)
+                self.assertEqual(0, result.returncode, result.stderr + result.stdout)
+                self.assertIn(f"当前阶段：{state['milestone']}（{observation}）", result.stdout)
+                self.assertIn("待核证据：", result.stdout)
+                self.assertEqual(1, result.stdout.count("只读下一步："))
+                self.assertIn(f"只读下一步：{expected}", result.stdout)
+                self.assertIn("runtime_authority=false", result.stdout)
+        blocked = self._public_goal("resume", self.plan, self._resume_state(), "--observation", "approved")
+        self.assertEqual(0, blocked.returncode, blocked.stdout)
+        self.assertIn("只读下一步：核对当前阻塞引用", blocked.stdout)
+        selected = set(self.plan["batch"]["deliverables"])
+        for status, expected in (("blocked", "核对原批次阻塞及依赖"),
+                                 ("closed", "核对原批次收口记录")):
+            with self.subTest(batch_status=status):
+                plan = copy.deepcopy(self.plan)
+                for item in plan["deliverables"]:
+                    if status == "closed":
+                        item["status"] = "closed"
+                        item["evidence"] = [f"receipts/{item['id']}.json"]
+                    elif item["id"] in selected:
+                        item["status"] = "blocked"
+                result = self._public_goal("resume", plan, state, "--observation", "approved")
+                self.assertEqual(0, result.returncode, result.stdout)
+                self.assertIn(f"只读下一步：{expected}", result.stdout)
+        invalid = self._public_goal("plan-check", self.plan, state, "--observation", "approved")
+        self.assertEqual(2, invalid.returncode, invalid.stdout)
 
     def test_public_resume_preserves_state_and_never_executes_recorded_actions(self):
         state = self._resume_state()
